@@ -42,3 +42,25 @@ def test_invalid_content_type():
             content_type="heading",
             text="Termination",
         )
+
+def test_extracted_block_supports_continuation_reference():
+    block = ExtractedBlock(
+        content_type="paragraph",
+        text="5.2 shall be applied before payment is calculated.",
+        paragraph_number=13,
+        continuation_of=12,
+    )
+
+    assert block.continuation_of == 12
+
+def test_extracted_block_supports_continuation_candidate():
+    block = ExtractedBlock(
+        content_type="paragraph",
+        text="5.2 shall be applied before payment is calculated.",
+        paragraph_number=13,
+        is_continuation_candidate=True,
+    )
+
+    assert block.is_continuation_candidate is True
+    assert block.continuation_of is None
+

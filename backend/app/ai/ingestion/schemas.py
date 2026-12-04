@@ -14,6 +14,13 @@ class ExtractedBlock(BaseModel):
     table_number: int | None = None
     row_number: int | None = None
 
+    numbering: str | None = None
+
+    # References the paragraph number this block continues.
+    continuation_of: int | None = None
+
+    # Indicates a possible continuation that needs verification.
+    is_continuation_candidate: bool = False
 
 class ExtractedDocument(BaseModel):
     filename: str

@@ -7,6 +7,10 @@ from docx.text.paragraph import Paragraph
 from docx.oxml.ns import qn
 
 from app.ai.ingestion.schemas import ExtractedBlock, ExtractedDocument
+from app.ai.ingestion.extractors.docx_numbering import (
+    get_numbering_properties,
+    generate_numbering_marker,
+)
 
 
 def extract_docx_text(file_path: str) -> ExtractedDocument:
@@ -15,6 +19,7 @@ def extract_docx_text(file_path: str) -> ExtractedDocument:
     blocks = []
     paragraph_number = 0
     table_number = 0
+    counters_by_num_id = {}
 
     # Iterate through paragraphs and tables in document order.
     for element in document.element.body.iterchildren():
@@ -27,6 +32,20 @@ def extract_docx_text(file_path: str) -> ExtractedDocument:
                 continue
 
             paragraph_number += 1
+
+            # Extract Word numbering properties.
+            num_id, level = get_numbering_properties(paragraph)
+
+            # Generate the numbering marker, if available.
+            numbering = None
+
+            if num_id is not None and level is not None:
+                numbering = generate_numbering_marker(
+                    document,
+                    num_id,
+                    level,
+                    counters_by_num_id,
+                )
 
             # Identify Word headings using their paragraph styles.
             style_name = paragraph.style.name if paragraph.style else ""
@@ -42,6 +61,7 @@ def extract_docx_text(file_path: str) -> ExtractedDocument:
                     content_type="header" if is_heading else "paragraph",
                     text=text,
                     paragraph_number=paragraph_number,
+                    numbering=numbering,
                 )
             )
 

@@ -1,5 +1,6 @@
-
 from fastapi import FastAPI
+
+from app.api.routes.ingestion import router as ingestion_router
 
 app = FastAPI(
     title="ClauseSphere API",
@@ -13,3 +14,6 @@ def home():
     return {
         "message": "Welcome to ClauseSphere API"
     }
+
+
+app.include_router(ingestion_router)
