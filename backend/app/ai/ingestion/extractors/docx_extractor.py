@@ -62,6 +62,7 @@ def extract_docx_text(file_path: str) -> ExtractedDocument:
                     text=text,
                     paragraph_number=paragraph_number,
                     numbering=numbering,
+                    paragraph_style=style_name,
                 )
             )
 
