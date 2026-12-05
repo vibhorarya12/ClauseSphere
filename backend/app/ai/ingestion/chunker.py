@@ -76,3 +76,34 @@ def chunk_text(
             break
 
     return chunks
+
+
+
+def chunk_document_units(
+    chunk_units: list[dict],
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
+) -> list[dict]:
+
+    final_chunks = []
+
+    for unit in chunk_units:
+        unit_text = unit["text"]
+        unit_metadata = unit["metadata"]
+
+        # Generate token-based chunks for this logical unit.
+        unit_chunks = chunk_text(
+            text=unit_text,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+        )
+
+        for chunk in unit_chunks:
+            final_chunks.append({
+                **chunk,
+                "chunk_index": len(final_chunks),
+                "metadata": unit_metadata.copy(),
+            })
+
+    return final_chunks
+
