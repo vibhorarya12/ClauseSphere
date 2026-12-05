@@ -22,6 +22,8 @@ class ExtractedBlock(BaseModel):
     # Indicates a possible continuation that needs verification.
     is_continuation_candidate: bool = False
 
+    paragraph_style: str | None = None
+
 class ExtractedDocument(BaseModel):
     filename: str
     source_type: Literal["pdf", "docx"]
