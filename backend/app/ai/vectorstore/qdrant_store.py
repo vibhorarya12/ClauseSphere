@@ -1,0 +1,190 @@
+
+from functools import lru_cache
+from uuid import uuid4
+
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    Distance,
+    VectorParams,
+    SparseVectorParams,
+    SparseIndexParams,
+    PointStruct,
+    SparseVector,
+    Filter,
+    FieldCondition,
+    MatchValue,
+    Prefetch,
+    Fusion,
+    FusionQuery,
+)
+
+from app.ai.ingestion.embedder import generate_hybrid_embeddings
+
+
+QDRANT_URL = "http://localhost:6333"
+
+COLLECTION_NAME = "clausesphere_hybrid_chunks"
+
+VECTOR_SIZE = 1024
+DISTANCE_METRIC = Distance.COSINE
+
+
+@lru_cache(maxsize=1)
+def get_qdrant_client() -> QdrantClient:
+    """Create and cache the Qdrant client."""
+    return QdrantClient(url=QDRANT_URL)
+
+
+def create_collection() -> None:
+    """Create the hybrid collection if it does not exist."""
+
+    client = get_qdrant_client()
+
+    if not client.collection_exists(COLLECTION_NAME):
+        client.create_collection(
+            collection_name=COLLECTION_NAME,
+
+            vectors_config={
+                "dense": VectorParams(
+                    size=VECTOR_SIZE,
+                    distance=DISTANCE_METRIC,
+                )
+            },
+
+            sparse_vectors_config={
+                "sparse": SparseVectorParams(
+                    index=SparseIndexParams(
+                        on_disk=False,
+                    )
+                )
+            },
+        )
+
+
+def upsert_chunks(chunks: list[dict]) -> None:
+    """Store dense and sparse embeddings in Qdrant."""
+
+    if not chunks:
+        return
+
+    client = get_qdrant_client()
+
+    points = []
+
+    for chunk in chunks:
+
+        dense_embedding = chunk["dense_embedding"]
+        sparse_embedding = chunk["sparse_embedding"]
+
+        if len(dense_embedding) != VECTOR_SIZE:
+            raise ValueError(
+                f"Expected {VECTOR_SIZE} dense dimensions, "
+                f"got {len(dense_embedding)}"
+            )
+
+        sparse_vector = SparseVector(
+            indices=sparse_embedding["indices"],
+            values=sparse_embedding["values"],
+        )
+
+        payload = {
+            "text": chunk["text"],
+            "chunk_index": chunk["chunk_index"],
+            "metadata": chunk["metadata"],
+        }
+
+        points.append(
+            PointStruct(
+                id=str(uuid4()),
+
+                vector={
+                    "dense": dense_embedding,
+                    "sparse": sparse_vector,
+                },
+
+                payload=payload,
+            )
+        )
+
+    client.upsert(
+        collection_name=COLLECTION_NAME,
+        points=points,
+        wait=True,
+    )
+
+
+def search_chunks(
+    query: str,
+    document_id: str | None = None,
+    limit: int = 5,
+) -> list[dict]:
+    """Perform hybrid dense and sparse retrieval using RRF."""
+
+    if not query or not query.strip():
+        raise ValueError("Query cannot be empty")
+
+    if limit <= 0:
+        raise ValueError("Limit must be greater than zero")
+
+    client = get_qdrant_client()
+
+    # Generate both query embeddings.
+    query_embeddings = generate_hybrid_embeddings([query])[0]
+
+    dense_vector = query_embeddings["dense"]
+
+    sparse_data = query_embeddings["sparse"]
+
+    sparse_vector = SparseVector(
+        indices=sparse_data["indices"],
+        values=sparse_data["values"],
+    )
+
+    query_filter = None
+
+    if document_id:
+        query_filter = Filter(
+            must=[
+                FieldCondition(
+                    key="metadata.document_id",
+                    match=MatchValue(value=document_id),
+                )
+            ]
+        )
+
+    results = client.query_points(
+        collection_name=COLLECTION_NAME,
+
+        prefetch=[
+            Prefetch(
+                query=dense_vector,
+                using="dense",
+                limit=limit * 2,
+                filter=query_filter,
+            ),
+            Prefetch(
+                query=sparse_vector,
+                using="sparse",
+                limit=limit * 2,
+                filter=query_filter,
+            ),
+        ],
+
+        query=FusionQuery(
+            fusion=Fusion.RRF,
+        ),
+
+        limit=limit,
+        query_filter=query_filter,
+        with_payload=True,
+    )
+
+    return [
+        {
+            "chunk_index": point.payload["chunk_index"],
+            "text": point.payload["text"],
+            "metadata": point.payload["metadata"],
+            "score": point.score,
+        }
+        for point in results.points
+    ]

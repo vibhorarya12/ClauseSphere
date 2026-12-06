@@ -1,14 +1,17 @@
 from app.ai.ingestion.chunk_units import build_chunk_units
 from app.ai.ingestion.chunker import chunk_document_units
-from app.ai.ingestion.embedder import generate_embeddings
+from app.ai.ingestion.embedder import generate_hybrid_embeddings
 from app.ai.ingestion.schemas import ExtractedDocument
 
-
+from app.ai.vectorstore.qdrant_store import create_collection, upsert_chunks
 from pathlib import Path
 
 from app.ai.ingestion.cleaner import clean_document
 from app.ai.ingestion.extractors.pdf_extractor import extract_pdf_text
 from app.ai.ingestion.extractors.docx_extractor import extract_docx_text
+
+from uuid import uuid4
+
 
 def process_document(
     document: ExtractedDocument,
@@ -23,14 +26,16 @@ def process_document(
     # Step 3: Extract text from each chunk
     texts = [chunk["text"] for chunk in chunks]
 
-    # Step 4: Generate embeddings in batches
-    embeddings = generate_embeddings(texts)
+    # Step 4: Generate dense and sparse embeddings
+    embeddings = generate_hybrid_embeddings(texts)
 
-    # Step 5: Attach embeddings to their respective chunks
+    # Step 5: Attach both embeddings to their respective chunks
     for chunk, embedding in zip(chunks, embeddings):
-        chunk["embedding"] = embedding
+        chunk["dense_embedding"] = embedding["dense"]
+        chunk["sparse_embedding"] = embedding["sparse"]
 
     return chunks
+
 
 def extract_document(file_path: str) -> ExtractedDocument:
 
@@ -45,12 +50,18 @@ def extract_document(file_path: str) -> ExtractedDocument:
     raise ValueError(f"Unsupported file format: {extension}")
 
 def process_file(file_path: str) -> list[dict]:
-    # Step 1: Extract document content
     document = extract_document(file_path)
-
-    # Step 2: Clean extracted content
     cleaned_document = clean_document(document)
 
-    # Step 3: Process the cleaned document
-    return process_document(cleaned_document)
+    chunks = process_document(cleaned_document)
+
+    document_id = str(uuid4())
+
+    for chunk in chunks:
+        chunk["metadata"]["document_id"] = document_id
+
+    create_collection()
+    upsert_chunks(chunks)
+
+    return chunks
 
