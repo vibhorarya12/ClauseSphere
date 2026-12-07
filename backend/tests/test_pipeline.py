@@ -175,5 +175,14 @@ def test_process_file_runs_complete_pipeline(
     mock_create_collection.assert_called_once_with()
     mock_upsert_chunks.assert_called_once_with(expected_chunks)
 
-    assert result == expected_chunks
-    assert "document_id" in result[0]["metadata"]
+    assert result["filename"] == "agreement.pdf"
+    assert result["chunk_count"] == 1
+    assert result["document_id"]
+
+    assert result["chunks"] == expected_chunks
+
+    assert (
+            result["chunks"][0]["metadata"]["document_id"]
+            == result["document_id"]
+    )
+

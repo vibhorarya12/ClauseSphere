@@ -49,8 +49,20 @@ def extract_document(file_path: str) -> ExtractedDocument:
 
     raise ValueError(f"Unsupported file format: {extension}")
 
-def process_file(file_path: str) -> list[dict]:
+
+
+def process_file(
+    file_path: str,
+    original_filename: str | None = None,
+) -> dict:
     document = extract_document(file_path)
+
+    # Preserve the original uploaded filename.
+    if original_filename:
+        document = document.model_copy(
+            update={"filename": original_filename}
+        )
+
     cleaned_document = clean_document(document)
 
     chunks = process_document(cleaned_document)
@@ -63,5 +75,12 @@ def process_file(file_path: str) -> list[dict]:
     create_collection()
     upsert_chunks(chunks)
 
-    return chunks
+    return {
+        "document_id": document_id,
+        "filename": cleaned_document.filename,
+        "chunk_count": len(chunks),
+        "chunks": chunks,
+    }
+
+
 
