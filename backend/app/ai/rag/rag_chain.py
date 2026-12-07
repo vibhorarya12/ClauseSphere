@@ -53,7 +53,7 @@ def answer_question(
     chunks = retrieve_chunks(
         query=question,
         document_id=document_id,
-        top_k=10,
+        top_k=top_k,
     )
 
     # 2. Rerank retrieved chunks using BGE Reranker
@@ -63,10 +63,7 @@ def answer_question(
     )
 
     # 3. Filter out chunks below the relevance threshold
-    relevant_chunks = filter_relevant_chunks(
-        chunks=reranked_chunks,
-        threshold=0.0,
-    )
+    relevant_chunks = reranked_chunks[:top_k]
 
     # 4. Handle the case where no relevant chunks are found
     if not relevant_chunks:
