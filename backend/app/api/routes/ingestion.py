@@ -4,9 +4,7 @@ from tempfile import NamedTemporaryFile
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from app.ai.ingestion.cleaner import clean_document
-from app.ai.ingestion.extractors.docx_extractor import extract_docx_text
-from app.ai.ingestion.extractors.pdf_extractor import extract_pdf_text
+from app.ai.ingestion.pipeline import process_file
 
 router = APIRouter(prefix="/ingestion", tags=["Ingestion"])
 
@@ -24,44 +22,48 @@ async def upload_document(file: UploadFile = File(...)):
             detail="Only PDF and DOCX files are supported."
         )
 
+    temp_path = None
+
     try:
-        # Save the uploaded file temporarily.
+        content = await file.read()
+
+        if not content:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file is empty."
+            )
+
         with NamedTemporaryFile(
             suffix=file_extension,
             delete=False
         ) as temp_file:
             temp_path = Path(temp_file.name)
-            content = await file.read()
             temp_file.write(content)
 
-        try:
-            # Extract content based on file type.
-            if file_extension == ".pdf":
-                extracted_document = extract_pdf_text(str(temp_path))
-            else:
-                extracted_document = extract_docx_text(str(temp_path))
-            # Restore the original uploaded filename.
-            extracted_document = extracted_document.model_copy(
-                update={"filename": original_filename}
-            )
+        result = process_file(
+            str(temp_path),
+            original_filename=original_filename,
+        )
 
-            # Clean the extracted document.
-            cleaned_document = clean_document(extracted_document)
-
-            return cleaned_document.model_dump()
-
-        finally:
-            # Remove the temporary file after processing.
-            temp_path.unlink(missing_ok=True)
+        return {
+            "message": "Document uploaded and processed successfully.",
+            "document_id": result["document_id"],
+            "filename": original_filename,
+            "chunk_count": result["chunk_count"],
+        }
 
     except HTTPException:
         raise
 
     except Exception as exc:
+        # Log the exception in production rather than exposing internals.
         raise HTTPException(
             status_code=500,
-            detail=f"Document processing failed: {str(exc)}"
+            detail="Document processing failed."
         ) from exc
 
     finally:
+        if temp_path:
+            temp_path.unlink(missing_ok=True)
+
         await file.close()
