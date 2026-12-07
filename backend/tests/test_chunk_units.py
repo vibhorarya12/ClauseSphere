@@ -6,7 +6,7 @@ from app.ai.ingestion.schemas import ExtractedBlock, ExtractedDocument
 
 def test_section_heading_is_attached_to_paragraph():
     document = ExtractedDocument(
-        filename="sample.pdf",
+        filename="sample_documents/vendor_agreement.docx",
         source_type="pdf",
         blocks=[
             ExtractedBlock(
@@ -137,9 +137,10 @@ def test_document_order_is_preserved():
     assert result[2]["text"] == "After table"
 
 
-def test_unnumbered_paragraph_becomes_separate_chunk_unit():
+
+def test_section_reference_continuation_is_merged():
     document = ExtractedDocument(
-        filename="sample.docx",
+        filename="sample_documents/vendor_agreement.docx",
         source_type="docx",
         blocks=[
             ExtractedBlock(
@@ -160,12 +161,40 @@ def test_unnumbered_paragraph_becomes_separate_chunk_unit():
 
     result = build_chunk_units(document)
 
-    assert len(result) == 2
+    assert len(result) == 1
 
-    assert result[0]["text"] == "Service Credits due under Section"
+    assert result[0]["text"] == (
+        "Service Credits due under Section "
+        "5.2 shall be applied before payment is calculated."
+    )
+
     assert result[0]["metadata"]["numbering"] == "3.3"
-    assert result[0]["metadata"]["paragraph_numbers"] == [12]
 
-    assert result[1]["text"] == "5.2 shall be applied before payment is calculated."
-    assert result[1]["metadata"]["numbering"] is None
-    assert result[1]["metadata"]["paragraph_numbers"] == [13]
+    assert result[0]["metadata"]["paragraph_numbers"] == [12, 13]
+
+def test_unrelated_unnumbered_paragraph_stays_separate():
+    document = ExtractedDocument(
+        filename="sample.docx",
+        source_type="docx",
+        blocks=[
+            ExtractedBlock(
+                content_type="paragraph",
+                text="Service Credits are calculated monthly.",
+                paragraph_number=12,
+                numbering="3.3",
+                page_number=2,
+            ),
+            ExtractedBlock(
+                content_type="paragraph",
+                text="The agreement shall remain confidential.",
+                paragraph_number=13,
+                page_number=2,
+            ),
+        ],
+    )
+
+    result = build_chunk_units(document)
+
+    assert len(result) == 2
+    assert result[0]["text"] == "Service Credits are calculated monthly."
+    assert result[1]["text"] == "The agreement shall remain confidential."
