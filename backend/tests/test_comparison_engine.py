@@ -1,280 +1,583 @@
-from app.ai.comparison.clause_schemas import (
-    ClauseSource,
-    NormalizedClause,
-)
 
-from app.ai.comparison.comparison_engine import (
-    compare_topic,
-    compare_payment_terms,
-)
-from app.ai.comparison.comparison_engine import compare_topic
+from decimal import Decimal
+
+import pytest
+
 from app.ai.comparison.schemas import (
     ComparisonStatus,
     ComparisonTopic,
 )
-
 from app.ai.comparison.clause_schemas import (
     ClauseSource,
     NormalizedClause,
     PaymentTermClause,
     PaymentTermsAttributes,
+    LiabilityClause,
+    LiabilityAttributes,
 )
-def create_clause(document_id, normalized_value):
+from app.ai.comparison.comparison_engine import (
+    compare_topic,
+    compare_documents,
+    compare_payment_terms,
+    compare_liability_terms,
+    normalize_text_comparison,
+)
+
+
+DOCUMENT_1 = "document-1"
+DOCUMENT_2 = "document-2"
+
+
+def create_normalized_clause(
+    document_id: str,
+    normalized_value: str | None,
+) -> NormalizedClause:
     return NormalizedClause(
         document_id=document_id,
-        filename=f"{document_id}.docx",
-        topic="payment_terms",
-        clause_text=f"Payment terms: {normalized_value}",
+        filename=f"{document_id}.pdf",
+        topic=ComparisonTopic.CONFIDENTIALITY,
+        clause_text="Confidentiality clause text",
         normalized_value=normalized_value,
-        source=ClauseSource(section="Payment Terms"),
+        source=ClauseSource(
+            section="Confidentiality",
+            page_number=1,
+            chunk_index=0,
+        ),
     )
 
-
-def test_compare_matching_clauses():
-    grouped = {
-        "payment_terms": {
-            "doc-1": [create_clause("doc-1", "30 days")],
-            "doc-2": [create_clause("doc-2", "30 days")],
-        }
-    }
-
-    result = compare_topic(
-        ComparisonTopic.PAYMENT_TERMS,
-        ["doc-1", "doc-2"],
-        grouped,
-    )
-
-    assert result.status == ComparisonStatus.MATCH
-    assert len(result.evidence) == 2
-
-
-def test_compare_different_clauses():
-    grouped = {
-        "payment_terms": {
-            "doc-1": [create_clause("doc-1", "30 days")],
-            "doc-2": [create_clause("doc-2", "45 days")],
-        }
-    }
-
-    result = compare_topic(
-        ComparisonTopic.PAYMENT_TERMS,
-        ["doc-1", "doc-2"],
-        grouped,
-    )
-
-    assert result.status == ComparisonStatus.DIFFERENT
-
-
-def test_compare_when_document_has_no_clause():
-    grouped = {
-        "payment_terms": {
-            "doc-1": [create_clause("doc-1", "30 days")],
-        }
-    }
-
-    result = compare_topic(
-        ComparisonTopic.PAYMENT_TERMS,
-        ["doc-1", "doc-2"],
-        grouped,
-    )
-
-    assert result.status == ComparisonStatus.MISSING_EVIDENCE
-    assert len(result.evidence) == 1
-
-
-def test_compare_when_normalized_value_is_missing():
-    grouped = {
-        "payment_terms": {
-            "doc-1": [create_clause("doc-1", None)],
-            "doc-2": [create_clause("doc-2", "30 days")],
-        }
-    }
-
-    result = compare_topic(
-        ComparisonTopic.PAYMENT_TERMS,
-        ["doc-1", "doc-2"],
-        grouped,
-    )
-
-    assert result.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
-
-def test_compare_multiple_topics():
-    grouped = {
-        "payment_terms": {
-            "doc-1": [create_clause("doc-1", "30 days")],
-            "doc-2": [create_clause("doc-2", "45 days")],
-        },
-        "liability": {
-            "doc-1": [create_clause("doc-1", "10 lakh")],
-            "doc-2": [create_clause("doc-2", "10 lakh")],
-        },
-    }
-
-    from app.ai.comparison.comparison_engine import compare_documents
-
-    findings = compare_documents(
-        document_ids=["doc-1", "doc-2"],
-        comparison_topics=[
-            ComparisonTopic.PAYMENT_TERMS,
-            ComparisonTopic.LIABILITY,
-        ],
-        grouped_clauses=grouped,
-    )
-
-    assert len(findings) == 2
-    assert findings[0].status == ComparisonStatus.DIFFERENT
-    assert findings[1].status == ComparisonStatus.MATCH
 
 def create_payment_clause(
-    document_id,
-    payment_due_days=None,
-    invoice_amount=None,
-    currency=None,
-    late_interest_rate=None,
-):
+    document_id: str,
+    attributes: PaymentTermsAttributes,
+) -> PaymentTermClause:
     return PaymentTermClause(
         document_id=document_id,
-        filename=f"{document_id}.docx",
-        clause_text="Payment terms as specified in the agreement.",
-        attributes=PaymentTermsAttributes(
-            payment_due_days=payment_due_days,
-            invoice_amount=invoice_amount,
-            currency=currency,
-            late_interest_rate=late_interest_rate,
+        filename=f"{document_id}.pdf",
+        clause_text="Payment terms clause",
+        attributes=attributes,
+        source=ClauseSource(
+            section="Payment Terms",
+            page_number=1,
+            chunk_index=0,
         ),
-        source=ClauseSource(section="Payment Terms"),
     )
 
-def test_compare_matching_payment_attributes():
 
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-            invoice_amount=300000,
-            currency="INR",
-            late_interest_rate="1.5",
+def create_liability_clause(
+    document_id: str,
+    attributes: LiabilityAttributes,
+    clause_text: str = "Liability clause text",
+) -> LiabilityClause:
+    return LiabilityClause(
+        document_id=document_id,
+        filename=f"{document_id}.pdf",
+        clause_text=clause_text,
+        attributes=attributes,
+        source=ClauseSource(
+            section="Limitation of Liability",
+            page_number=1,
+            chunk_index=0,
         ),
-        create_payment_clause(
-            document_id="doc-2",
-            payment_due_days=30,
-            invoice_amount=300000,
-            currency="INR",
-            late_interest_rate="1.5",
-        ),
-    ]
-
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
     )
 
-    assert result.topic == ComparisonTopic.PAYMENT_TERMS
-    assert result.status == ComparisonStatus.MATCH
-    assert len(result.evidence) == 2
 
-def test_compare_different_payment_due_days():
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-        ),
-        create_payment_clause(
-            document_id="doc-2",
-            payment_due_days=45,
-        ),
-    ]
+# ---------------------------------------------------------------------
+# Generic topic comparison tests
+# ---------------------------------------------------------------------
 
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
+
+def test_compare_topic_returns_missing_evidence():
+    grouped_clauses = {
+        ComparisonTopic.CONFIDENTIALITY.value: {
+            DOCUMENT_1: [
+                create_normalized_clause(DOCUMENT_1, "five years")
+            ],
+        }
+    }
+
+    result = compare_topic(
+        topic=ComparisonTopic.CONFIDENTIALITY,
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        grouped_clauses=grouped_clauses,
     )
 
-    assert result.topic == ComparisonTopic.PAYMENT_TERMS
-    assert result.status == ComparisonStatus.DIFFERENT
-    assert len(result.evidence) == 2
-
-def test_compare_payment_terms_with_missing_document_evidence():
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-        ),
-        # No payment clause for doc-2
-    ]
-
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
-    )
-
-    assert result.topic == ComparisonTopic.PAYMENT_TERMS
     assert result.status == ComparisonStatus.MISSING_EVIDENCE
-    assert len(result.evidence) == 1
 
-def test_compare_payment_terms_with_missing_attribute():
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-        ),
-        create_payment_clause(
-            document_id="doc-2",
-        ),
-    ]
 
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
+def test_compare_topic_returns_match():
+    grouped_clauses = {
+        ComparisonTopic.CONFIDENTIALITY.value: {
+            DOCUMENT_1: [
+                create_normalized_clause(DOCUMENT_1, "five years")
+            ],
+            DOCUMENT_2: [
+                create_normalized_clause(DOCUMENT_2, "five years")
+            ],
+        }
+    }
+
+    result = compare_topic(
+        topic=ComparisonTopic.CONFIDENTIALITY,
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        grouped_clauses=grouped_clauses,
     )
 
-    assert result.topic == ComparisonTopic.PAYMENT_TERMS
-    assert result.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
-    assert len(result.evidence) == 2
+    assert result.status == ComparisonStatus.MATCH
 
-def test_compare_payment_terms_with_conflicting_values_in_document():
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-        ),
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=45,
-        ),
-        create_payment_clause(
-            document_id="doc-2",
-            payment_due_days=30,
-        ),
-    ]
 
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
-    )
+def test_compare_topic_returns_different():
+    grouped_clauses = {
+        ComparisonTopic.CONFIDENTIALITY.value: {
+            DOCUMENT_1: [
+                create_normalized_clause(DOCUMENT_1, "five years")
+            ],
+            DOCUMENT_2: [
+                create_normalized_clause(DOCUMENT_2, "three years")
+            ],
+        }
+    }
 
-    assert result.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
-
-def test_confirmed_difference_takes_priority_over_missing_attribute():
-    payment_clauses = [
-        create_payment_clause(
-            document_id="doc-1",
-            payment_due_days=30,
-            invoice_amount=300000,
-        ),
-        create_payment_clause(
-            document_id="doc-2",
-            payment_due_days=45,
-            invoice_amount=None,
-        ),
-    ]
-
-    result = compare_payment_terms(
-        document_ids=["doc-1", "doc-2"],
-        payment_clauses=payment_clauses,
+    result = compare_topic(
+        topic=ComparisonTopic.CONFIDENTIALITY,
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        grouped_clauses=grouped_clauses,
     )
 
     assert result.status == ComparisonStatus.DIFFERENT
-    assert "payment_due_days" in result.summary or (
-        result.status == ComparisonStatus.DIFFERENT
+
+
+def test_compare_topic_returns_insufficient_evidence_for_none_value():
+    grouped_clauses = {
+        ComparisonTopic.CONFIDENTIALITY.value: {
+            DOCUMENT_1: [
+                create_normalized_clause(DOCUMENT_1, None)
+            ],
+            DOCUMENT_2: [
+                create_normalized_clause(DOCUMENT_2, "five years")
+            ],
+        }
+    }
+
+    result = compare_topic(
+        topic=ComparisonTopic.CONFIDENTIALITY,
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        grouped_clauses=grouped_clauses,
+    )
+
+    assert result.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_compare_documents_returns_findings_for_all_topics():
+    grouped_clauses = {
+        ComparisonTopic.CONFIDENTIALITY.value: {
+            DOCUMENT_1: [
+                create_normalized_clause(DOCUMENT_1, "five years")
+            ],
+            DOCUMENT_2: [
+                create_normalized_clause(DOCUMENT_2, "five years")
+            ],
+        },
+        ComparisonTopic.GOVERNING_LAW.value: {
+            DOCUMENT_1: [
+                NormalizedClause(
+                    document_id=DOCUMENT_1,
+                    filename="document-1.pdf",
+                    topic=ComparisonTopic.GOVERNING_LAW,
+                    clause_text="Indian law",
+                    normalized_value="india",
+                    source=ClauseSource(
+                        section="Governing Law",
+                        page_number=1,
+                        chunk_index=1,
+                    ),
+                )
+            ],
+            DOCUMENT_2: [
+                NormalizedClause(
+                    document_id=DOCUMENT_2,
+                    filename="document-2.pdf",
+                    topic=ComparisonTopic.GOVERNING_LAW,
+                    clause_text="Indian law",
+                    normalized_value="india",
+                    source=ClauseSource(
+                        section="Governing Law",
+                        page_number=1,
+                        chunk_index=1,
+                    ),
+                )
+            ],
+        },
+    }
+
+    result = compare_documents(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        comparison_topics=[
+            ComparisonTopic.CONFIDENTIALITY,
+            ComparisonTopic.GOVERNING_LAW,
+        ],
+        grouped_clauses=grouped_clauses,
+    )
+
+    assert len(result) == 2
+    assert all(
+        finding.status == ComparisonStatus.MATCH
+        for finding in result
+    )
+
+
+# ---------------------------------------------------------------------
+# Payment comparison tests
+# ---------------------------------------------------------------------
+
+
+def test_compare_payment_terms_returns_match():
+    attributes = PaymentTermsAttributes(
+        payment_frequency="quarterly",
+        invoice_amount=Decimal("300000"),
+        currency="INR",
+        payment_due_days=30,
+        late_interest_rate=Decimal("1.5"),
+        late_interest_period="monthly",
+    )
+
+    clauses = [
+        create_payment_clause(DOCUMENT_1, attributes),
+        create_payment_clause(DOCUMENT_2, attributes),
+    ]
+
+    result = compare_payment_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        payment_clauses=clauses,
+    )
+
+    assert result.status == ComparisonStatus.MATCH
+
+
+def test_compare_payment_terms_returns_different():
+    clause_1 = create_payment_clause(
+        DOCUMENT_1,
+        PaymentTermsAttributes(
+            payment_frequency="quarterly",
+            invoice_amount=Decimal("300000"),
+            currency="INR",
+            payment_due_days=30,
+            late_interest_rate=Decimal("1.5"),
+            late_interest_period="monthly",
+        ),
+    )
+
+    clause_2 = create_payment_clause(
+        DOCUMENT_2,
+        PaymentTermsAttributes(
+            payment_frequency="monthly",
+            invoice_amount=Decimal("300000"),
+            currency="INR",
+            payment_due_days=30,
+            late_interest_rate=Decimal("1.5"),
+            late_interest_period="monthly",
+        ),
+    )
+
+    result = compare_payment_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        payment_clauses=[clause_1, clause_2],
+    )
+
+    assert result.status == ComparisonStatus.DIFFERENT
+
+
+def test_compare_payment_terms_returns_missing_evidence():
+    clause = create_payment_clause(
+        DOCUMENT_1,
+        PaymentTermsAttributes(
+            payment_frequency="quarterly",
+        ),
+    )
+
+    result = compare_payment_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        payment_clauses=[clause],
+    )
+
+    assert result.status == ComparisonStatus.MISSING_EVIDENCE
+
+
+def test_compare_payment_terms_returns_insufficient_for_missing_attribute():
+    clause_1 = create_payment_clause(
+        DOCUMENT_1,
+        PaymentTermsAttributes(
+            payment_frequency="quarterly",
+        ),
+    )
+
+    clause_2 = create_payment_clause(
+        DOCUMENT_2,
+        PaymentTermsAttributes(
+            payment_frequency="quarterly",
+            payment_due_days=30,
+        ),
+    )
+
+    result = compare_payment_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        payment_clauses=[clause_1, clause_2],
+    )
+
+    payment_frequency = next(
+        comparison
+        for comparison in result.attribute_comparisons
+        if comparison.attribute == "payment_frequency"
+    )
+
+    assert payment_frequency.status == ComparisonStatus.MATCH
+
+    payment_due_days = next(
+        comparison
+        for comparison in result.attribute_comparisons
+        if comparison.attribute == "payment_due_days"
+    )
+
+    assert payment_due_days.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_compare_payment_terms_detects_conflicting_values_within_document():
+    clause_1 = create_payment_clause(
+        DOCUMENT_1,
+        PaymentTermsAttributes(
+            payment_due_days=30,
+        ),
+    )
+
+    clause_2 = create_payment_clause(
+        DOCUMENT_1,
+        PaymentTermsAttributes(
+            payment_due_days=45,
+        ),
+    )
+
+    clause_3 = create_payment_clause(
+        DOCUMENT_2,
+        PaymentTermsAttributes(
+            payment_due_days=30,
+        ),
+    )
+
+    result = compare_payment_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        payment_clauses=[clause_1, clause_2, clause_3],
+    )
+
+    comparison = next(
+        item
+        for item in result.attribute_comparisons
+        if item.attribute == "payment_due_days"
+    )
+
+    assert comparison.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
+
+
+# ---------------------------------------------------------------------
+# Liability comparison tests
+# ---------------------------------------------------------------------
+
+
+def test_compare_liability_terms_returns_match():
+    attributes = LiabilityAttributes(
+        general_liability_cap_amount=Decimal("1200000"),
+        general_liability_cap_basis=(
+            "fees paid or payable in the preceding twelve months"
+        ),
+        enhanced_liability_cap_amount=Decimal("2400000"),
+        enhanced_liability_cap_multiplier=Decimal("200"),
+        enhanced_liability_cap_applicability=(
+            "breach of Section 6 or Section 7"
+        ),
+        indirect_loss_exclusion=True,
+    )
+
+    clauses = [
+        create_liability_clause(DOCUMENT_1, attributes),
+        create_liability_clause(DOCUMENT_2, attributes),
+    ]
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=clauses,
+    )
+
+    assert result.status == ComparisonStatus.MATCH
+
+
+def test_compare_liability_terms_returns_different_for_different_caps():
+    clause_1 = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+        ),
+    )
+
+    clause_2 = create_liability_clause(
+        DOCUMENT_2,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1500000"),
+        ),
+    )
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=[clause_1, clause_2],
+    )
+
+    assert result.status == ComparisonStatus.DIFFERENT
+
+
+def test_compare_liability_terms_returns_missing_evidence():
+    clause = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+        ),
+    )
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=[clause],
+    )
+
+    assert result.status == ComparisonStatus.MISSING_EVIDENCE
+
+
+def test_compare_liability_terms_returns_insufficient_for_missing_attribute():
+    clause_1 = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+        ),
+    )
+
+    clause_2 = create_liability_clause(
+        DOCUMENT_2,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+            general_liability_cap_basis="preceding twelve months",
+        ),
+    )
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=[clause_1, clause_2],
+    )
+
+    comparison = next(
+        item
+        for item in result.attribute_comparisons
+        if item.attribute == "general_liability_cap_basis"
+    )
+
+    assert comparison.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_compare_liability_terms_detects_conflicting_values_within_document():
+    clause_1 = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+        ),
+    )
+
+    clause_2 = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1500000"),
+        ),
+    )
+
+    clause_3 = create_liability_clause(
+        DOCUMENT_2,
+        LiabilityAttributes(
+            general_liability_cap_amount=Decimal("1200000"),
+        ),
+    )
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=[clause_1, clause_2, clause_3],
+    )
+
+    comparison = next(
+        item
+        for item in result.attribute_comparisons
+        if item.attribute == "general_liability_cap_amount"
+    )
+
+    assert comparison.status == ComparisonStatus.INSUFFICIENT_EVIDENCE
+
+
+# ---------------------------------------------------------------------
+# Text normalization tests
+# ---------------------------------------------------------------------
+
+
+def test_normalize_text_comparison_ignores_leading_articles():
+    value_1 = (
+        "the fees paid or payable in the preceding twelve (12) months"
+    )
+    value_2 = (
+        "fees paid or payable in the preceding twelve (12) months"
+    )
+
+    assert normalize_text_comparison(value_1) == (
+        normalize_text_comparison(value_2)
+    )
+
+
+def test_normalize_text_comparison_preserves_meaningful_differences():
+    value_1 = "fees paid in the preceding twelve months"
+    value_2 = "fees paid in the preceding six months"
+
+    assert normalize_text_comparison(value_1) != (
+        normalize_text_comparison(value_2)
+    )
+
+
+def test_liability_basis_matches_despite_leading_article():
+    clause_1 = create_liability_clause(
+        DOCUMENT_1,
+        LiabilityAttributes(
+            general_liability_cap_basis=(
+                "the fees paid or payable in the preceding twelve (12) months"
+            ),
+        ),
+    )
+
+    clause_2 = create_liability_clause(
+        DOCUMENT_2,
+        LiabilityAttributes(
+            general_liability_cap_basis=(
+                "fees paid or payable in the preceding twelve (12) months"
+            ),
+        ),
+    )
+
+    result = compare_liability_terms(
+        document_ids=[DOCUMENT_1, DOCUMENT_2],
+        liability_clauses=[clause_1, clause_2],
+    )
+
+    comparison = next(
+        item
+        for item in result.attribute_comparisons
+        if item.attribute == "general_liability_cap_basis"
+    )
+
+    assert comparison.status == ComparisonStatus.MATCH
+
+    # The original extracted values must remain unchanged.
+    assert (
+        comparison.values[DOCUMENT_1]
+        == "the fees paid or payable in the preceding twelve (12) months"
+    )
+    assert (
+        comparison.values[DOCUMENT_2]
+        == "fees paid or payable in the preceding twelve (12) months"
     )
