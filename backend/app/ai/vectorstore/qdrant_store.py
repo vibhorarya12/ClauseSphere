@@ -16,6 +16,7 @@ from qdrant_client.models import (
     Prefetch,
     Fusion,
     FusionQuery,
+MatchAny
 )
 
 from app.ai.ingestion.embedder import generate_hybrid_embeddings
@@ -113,9 +114,11 @@ def upsert_chunks(chunks: list[dict]) -> None:
     )
 
 
+
 def search_chunks(
     query: str,
     document_id: str | None = None,
+    document_ids: list[str] | None = None,
     limit: int = 5,
 ) -> list[dict]:
     """Perform hybrid dense and sparse retrieval using RRF."""
@@ -126,9 +129,23 @@ def search_chunks(
     if limit <= 0:
         raise ValueError("Limit must be greater than zero")
 
+    if document_id is not None and document_ids is not None:
+        raise ValueError(
+            "Provide either document_id or document_ids, not both"
+        )
+
+    if document_ids is not None:
+        if not document_ids:
+            raise ValueError("document_ids cannot be empty")
+
+        if any(not doc_id.strip() for doc_id in document_ids):
+            raise ValueError("Document IDs cannot be empty")
+
+        if len(document_ids) != len(set(document_ids)):
+            raise ValueError("Duplicate document IDs are not allowed")
+
     client = get_qdrant_client()
 
-    # Generate both query embeddings.
     query_embeddings = generate_hybrid_embeddings([query])[0]
 
     dense_vector = query_embeddings["dense"]
@@ -148,6 +165,16 @@ def search_chunks(
                 FieldCondition(
                     key="metadata.document_id",
                     match=MatchValue(value=document_id),
+                )
+            ]
+        )
+
+    elif document_ids is not None:
+        query_filter = Filter(
+            must=[
+                FieldCondition(
+                    key="metadata.document_id",
+                    match=MatchAny(any=document_ids),
                 )
             ]
         )
@@ -188,3 +215,4 @@ def search_chunks(
         }
         for point in results.points
     ]
+

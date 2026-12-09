@@ -63,7 +63,8 @@ def answer_question(
     )
 
     # 3. Filter out chunks below the relevance threshold
-    relevant_chunks = reranked_chunks[:top_k]
+    # 3. Filter out chunks below the relevance threshold
+    relevant_chunks = filter_relevant_chunks(reranked_chunks)[:top_k]
 
     # 4. Handle the case where no relevant chunks are found
     if not relevant_chunks:
