@@ -550,6 +550,7 @@ Extract liability provisions from the following contract context:
 
 def extract_liability_clauses(
     chunks: list,
+    llm=None,
 ) -> list[LiabilityClause]:
     """
     Extract liability clauses independently for each document.
@@ -567,7 +568,9 @@ def extract_liability_clauses(
         if document_id:
             grouped_chunks[document_id].append(chunk)
 
-    structured_llm = get_llm().with_structured_output(
+    llm = llm if llm is not None else get_llm()
+
+    structured_llm = llm.with_structured_output(
         LiabilityExtractionResult
     )
 
