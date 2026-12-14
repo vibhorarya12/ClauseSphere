@@ -97,3 +97,39 @@ class DocumentUnderstanding(BaseModel):
     summary: str = Field(
         description="A concise summary of the document based only on the evidence."
     )
+
+class LiabilityEvidenceSource(BaseModel):
+    document_id: str
+    filename: str
+    section: str
+    page_number: int | None = None
+    chunk_index: int
+
+
+class LiabilityAnalysis(BaseModel):
+    general_liability_cap: str = Field(
+        description="General liability cap and its calculation basis."
+    )
+    general_liability_cap_sources: list[LiabilityEvidenceSource]
+
+    enhanced_liability_cap: str = Field(
+        description="Enhanced liability cap and when it applies."
+    )
+    enhanced_liability_cap_sources: list[LiabilityEvidenceSource]
+
+    indirect_loss_exclusion: str = Field(
+        description="Whether indirect losses are excluded or recoverable."
+    )
+    indirect_loss_exclusion_sources: list[LiabilityEvidenceSource]
+
+    liability_cap_exceptions: str = Field(
+        description="Explicit exceptions to the liability cap."
+    )
+    liability_cap_exceptions_sources: list[LiabilityEvidenceSource]
+
+    key_findings: list[str] = Field(
+        description="Important liability-related observations."
+    )
+    missing_information: list[str] = Field(
+        description="Liability information not established by the evidence."
+    )
