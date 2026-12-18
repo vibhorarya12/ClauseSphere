@@ -130,6 +130,34 @@ export default function AuthPage() {
 
           <div className="settle mt-10 [animation-delay:380ms]">
             <GoogleSignIn />
+
+            <div className="my-6 flex items-center gap-4" aria-hidden>
+              <span className="h-px flex-1 bg-line" />
+              <span className="text-[0.74rem] font-semibold uppercase tracking-[0.14em] text-quiet">
+                or
+              </span>
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
+            <Link
+              href="/demo"
+              className="group flex items-center justify-between gap-4 border border-ink/80 bg-lime/45 px-5 py-4 transition-[transform,box-shadow,background-color] duration-300 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-lime hover:shadow-[4px_4px_0_0_#151715] motion-reduce:transition-none motion-reduce:hover:translate-x-0 motion-reduce:hover:translate-y-0"
+            >
+              <span>
+                <span className="block text-[0.98rem] font-semibold">
+                  Try the demo
+                </span>
+                <span className="mt-0.5 block text-[0.82rem] text-ink/70">
+                  No account needed. Explore with sample agreements.
+                </span>
+              </span>
+              <span
+                aria-hidden
+                className="text-[1.3rem] transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none"
+              >
+                →
+              </span>
+            </Link>
           </div>
 
           <p className="settle mt-8 border-t border-line pt-5 text-[0.84rem] leading-relaxed text-quiet [animation-delay:480ms]">

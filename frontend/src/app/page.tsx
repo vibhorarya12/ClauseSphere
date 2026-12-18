@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AgentDiagram } from "@/components/agent-diagram";
 import { Wordmark } from "@/components/brand-mark";
 import {
@@ -63,13 +64,26 @@ function Hero() {
           </p>
 
           <div className="settle mt-9 flex flex-col gap-3 sm:flex-row [animation-delay:740ms]">
-            <a href="#platform" className="btn btn-ink">
+            <Link href="/demo" className="btn btn-ink group gap-2.5">
+              <span
+                aria-hidden
+                className="h-1.5 w-1.5 bg-lime ring-1 ring-lime/40"
+              />
+              Try the demo
+              <span
+                aria-hidden
+                className="transition-transform duration-300 group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
+            <a href="#platform" className="btn btn-ghost">
               Explore the platform
             </a>
-            <a href="#how-it-works" className="btn btn-ghost">
-              Discover how it works
-            </a>
           </div>
+          <p className="settle mt-4 text-[0.82rem] text-quiet [animation-delay:800ms]">
+            No account needed. Sample agreements included.
+          </p>
 
           <dl className="settle mt-14 grid max-w-[30rem] gap-y-4 border-t border-line pt-5 text-[0.85rem] sm:grid-cols-3 sm:gap-x-5 [animation-delay:840ms]">
             <div>
@@ -439,9 +453,14 @@ function FinalCta() {
           Bring clarity to complex contractual information with intelligent,
           evidence-backed analysis.
         </p>
-        <a href="#platform" className="btn btn-lime mt-10">
-          Explore ClauseSphere
-        </a>
+        <div className="mt-10 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-7">
+          <Link href="/demo" className="btn btn-lime">
+            Try the demo, no account needed
+          </Link>
+          <a href="#platform" className="nav-link text-[0.95rem] font-medium">
+            Explore ClauseSphere
+          </a>
+        </div>
       </div>
     </section>
   );
