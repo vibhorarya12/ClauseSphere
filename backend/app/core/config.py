@@ -1,0 +1,29 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str
+    deepseek_api_key: str
+    clerk_issuer: str
+
+    # ---- Demo (Phase 6) limits ----
+    demo_session_ttl_seconds: int = 7200          # 2 hours
+    demo_max_analyses: int = 2
+    demo_max_questions: int = 5
+    demo_max_comparisons: int = 1
+    demo_max_uploads: int = 1
+    demo_token_budget: int = 20000
+    demo_flat_analysis_tokens: int = 5000         # estimate per analysis
+    demo_flat_question_tokens: int = 1000         # estimate per question
+    demo_flat_comparison_tokens: int = 3000       # estimate per comparison
+    demo_max_file_size_mb: int = 5
+    demo_cookie_insecure: bool = False
+
+
+settings = Settings()
