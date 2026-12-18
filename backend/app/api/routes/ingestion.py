@@ -1,10 +1,10 @@
-
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.ai.ingestion.pipeline import process_file
+from app.api.dependencies import get_current_user
 
 router = APIRouter(prefix="/ingestion", tags=["Ingestion"])
 
@@ -12,7 +12,10 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 
 
 @router.post("/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(
+    file: UploadFile = File(...),
+    _user: dict = Depends(get_current_user),
+):
     original_filename = file.filename or "uploaded_document"
     file_extension = Path(original_filename).suffix.lower()
 

@@ -1,12 +1,21 @@
+import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlmodel import Session, select
 
 from app.ai.rag.rag_chain import answer_question
 from app.ai.rag.schemas import RAGResponse
+from app.api.dependencies import get_organization_and_membership
+from app.db.models import Document, Membership, Organization
+from app.db.session import get_db
 
+logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/chat", tags=["Chat"])
+router = APIRouter(
+    prefix="/organizations/{org_id}/chat",
+    tags=["Chat"],
+)
 
 
 class ChatRequest(BaseModel):
@@ -31,7 +40,27 @@ class ChatRequest(BaseModel):
 
 
 @router.post("/ask", response_model=RAGResponse)
-def ask_question(request: ChatRequest):
+def ask_question(
+    org_id: int,
+    request: ChatRequest,
+    org_and_membership: tuple[Organization, Membership] = Depends(
+        get_organization_and_membership
+    ),
+    db: Session = Depends(get_db),
+):
+    org, _membership = org_and_membership
+
+    doc = db.exec(
+        select(Document)
+        .where(Document.document_id == request.document_id)
+        .where(Document.organization_id == org.id)
+    ).first()
+
+    if doc is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found in this organization.",
+        )
 
     try:
         response = answer_question(
@@ -39,12 +68,11 @@ def ask_question(request: ChatRequest):
             document_id=request.document_id,
             top_k=request.top_k,
         )
-
         return response
 
     except Exception as exc:
-        # Log the exception in production.
+        logger.exception("Chat query failed")
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to generate an answer.",
         ) from exc
