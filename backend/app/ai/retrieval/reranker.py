@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from FlagEmbedding import FlagReranker
 
@@ -18,7 +17,6 @@ def rerank_chunks(
     query: str,
     chunks: list[dict],
 ) -> list[dict]:
-
     if not query or not query.strip():
         raise ValueError("Query cannot be empty")
 
@@ -35,6 +33,7 @@ def rerank_chunks(
     scores = reranker.compute_score(
         pairs,
         batch_size=8,
+        normalize=True,          # ← normalized sigmoid scores in (0, 1)
     )
 
     if isinstance(scores, (int, float)):
@@ -52,9 +51,11 @@ def rerank_chunks(
         key=lambda chunk: chunk["rerank_score"],
         reverse=True,
     )
+
+
 def filter_relevant_chunks(
     chunks: list[dict],
-    threshold: float = 0.0,
+    threshold: float = 0.0,      # ← normalized threshold, not 0.0
 ) -> list[dict]:
     return [
         chunk

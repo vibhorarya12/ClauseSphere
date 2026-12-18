@@ -598,7 +598,7 @@ graph = builder.compile()
 if __name__ == "__main__":
 
     result = graph.invoke({
-        "user_query": "Compare liability and indemnification terms between the contracts.",
+        "user_query": "Compare payment terms between the contracts.",
 
         "document_ids": [
             "e816b1c6-1b26-41da-a801-3e5894732e8e",
