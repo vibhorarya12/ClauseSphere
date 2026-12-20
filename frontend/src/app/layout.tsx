@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import localFont from "next/font/local";
+import { BackendUserProvider } from "@/components/auth/backend-user-provider";
 import "./globals.css";
 
 // Self-hosted variable fonts (SIL Open Font License, see ./fonts/LICENSE-*.txt).
@@ -53,11 +55,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${newsreader.variable} ${schibsted.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col">{children}</body>
-    </html>
+    <ClerkProvider signInUrl="/auth" signInFallbackRedirectUrl="/dashboard">
+      <html
+        lang="en"
+        className={`${newsreader.variable} ${schibsted.variable} ${geistMono.variable} h-full antialiased`}
+      >
+        <body className="flex min-h-full flex-col">
+          <BackendUserProvider>{children}</BackendUserProvider>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }
