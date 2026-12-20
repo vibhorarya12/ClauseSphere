@@ -1,3 +1,4 @@
+import { getApiOrigin } from "../api/apiClient";
 import type { DemoErrorInfo } from "./demoTypes";
 
 /**
@@ -6,21 +7,12 @@ import type { DemoErrorInfo } from "./demoTypes";
  * Authentication is an HttpOnly cookie set by the backend. It is never read or
  * written from JavaScript; `credentials: "include"` makes the browser attach it.
  */
-export const DEFAULT_API_BASE_URL = "http://localhost:8000/api";
-
 /**
- * Backend base URL. Override with NEXT_PUBLIC_API_BASE_URL. Otherwise the API is
- * assumed to run on port 8000 of whatever host served this page, so opening the
- * app through a LAN address (for example 192.168.x.x) still reaches the backend
- * and keeps the session cookie same-site.
+ * Guest-demo base URL: the shared backend origin plus `/api`. Set
+ * NEXT_PUBLIC_API_BASE_URL to the origin (for example http://localhost:8000).
  */
 export function getApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (configured) return configured;
-  if (typeof window !== "undefined" && window.location.hostname) {
-    return `${window.location.protocol}//${window.location.hostname}:8000/api`;
-  }
-  return DEFAULT_API_BASE_URL;
+  return `${getApiOrigin()}/api`;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
