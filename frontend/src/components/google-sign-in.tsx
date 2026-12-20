@@ -1,12 +1,8 @@
 "use client";
 
-import { useState } from "react";
-
-/**
- * Where the button sends the browser. Point this at your OAuth start route
- * (for example an Auth.js or custom handler) via NEXT_PUBLIC_GOOGLE_AUTH_URL.
- */
-const GOOGLE_AUTH_URL = process.env.NEXT_PUBLIC_GOOGLE_AUTH_URL;
+import { useAuth, useSignIn } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 function GoogleG() {
   return (
@@ -32,19 +28,38 @@ function GoogleG() {
 }
 
 export function GoogleSignIn() {
+  const router = useRouter();
+  const { isLoaded, isSignedIn } = useAuth();
+  const { signIn } = useSignIn();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleClick = () => {
-    if (!GOOGLE_AUTH_URL) {
-      setError(
-        "Google sign-in is not connected yet. Set NEXT_PUBLIC_GOOGLE_AUTH_URL to your OAuth start route.",
-      );
-      return;
-    }
+  // A session that appears while this page is open (for example from another
+  // tab) should not leave the user on the sign-in screen.
+  useEffect(() => {
+    if (isLoaded && isSignedIn) router.replace("/dashboard");
+  }, [isLoaded, isSignedIn, router]);
+
+  const handleClick = async () => {
+    if (pending || !isLoaded) return;
     setError(null);
     setPending(true);
-    window.location.assign(GOOGLE_AUTH_URL);
+    try {
+      // Hands the browser to Google through Clerk. On success the page
+      // navigates away, so `pending` stays on until it does.
+      const { error: ssoError } = await signIn.sso({
+        strategy: "oauth_google",
+        redirectUrl: "/dashboard",
+        redirectCallbackUrl: "/sso-callback",
+      });
+      if (ssoError) {
+        setError(ssoError.message || "Google sign-in could not start. Please try again.");
+        setPending(false);
+      }
+    } catch {
+      setError("Google sign-in could not start. Please try again.");
+      setPending(false);
+    }
   };
 
   return (
@@ -52,7 +67,7 @@ export function GoogleSignIn() {
       <button
         type="button"
         onClick={handleClick}
-        disabled={pending}
+        disabled={pending || !isLoaded}
         aria-busy={pending}
         className="group flex w-full items-center justify-center gap-3 border border-ink bg-paper px-5 py-4 text-[0.98rem] font-semibold text-ink shadow-[0_0_0_0_var(--color-ink)] transition-[transform,box-shadow] duration-300 ease-out hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_var(--color-ink)] focus-visible:-translate-x-0.5 focus-visible:-translate-y-0.5 focus-visible:shadow-[4px_4px_0_0_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none disabled:cursor-wait disabled:opacity-80"
       >
@@ -64,7 +79,7 @@ export function GoogleSignIn() {
         ) : (
           <GoogleG />
         )}
-        {pending ? "Opening Google…" : "Continue with Google"}
+        {pending ? "Opening Google…" : isLoaded ? "Continue with Google" : "Loading…"}
       </button>
 
       <p
