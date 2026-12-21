@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.api.dependencies import (
@@ -24,8 +25,17 @@ class OrganizationResponse(BaseModel):
 
 
 class MemberAddRequest(BaseModel):
-    clerk_user_id: str = Field(min_length=1)
+    clerk_user_id: str | None = None
+    email: str | None = None
     role: str = Field(default="member", pattern="^(admin|member)$")
+
+    @model_validator(mode="after")
+    def require_one_identifier(self):
+        if not self.clerk_user_id and not self.email:
+            raise ValueError("Provide either clerk_user_id or email")
+        if self.clerk_user_id and self.email:
+            raise ValueError("Provide only one of clerk_user_id or email")
+        return self
 
 
 class MemberRoleUpdateRequest(BaseModel):
@@ -117,11 +127,7 @@ def list_members(
     ]
 
 
-@router.post(
-    "/{org_id}/members",
-    response_model=MemberResponse,
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("/{org_id}/members", response_model=MemberResponse, status_code=status.HTTP_201_CREATED)
 def add_member(
     org_id: int,
     request: MemberAddRequest,
@@ -132,15 +138,32 @@ def add_member(
 ):
     org, _caller_membership = org_and_membership
 
-    target_user = db.exec(
-        select(User).where(User.clerk_user_id == request.clerk_user_id)
-    ).first()
+    if request.clerk_user_id:
+        target_user = db.exec(
+            select(User).where(User.clerk_user_id == request.clerk_user_id)
+        ).first()
 
-    if target_user is None:
-        target_user = User(clerk_user_id=request.clerk_user_id)
-        db.add(target_user)
-        db.commit()
-        db.refresh(target_user)
+        if target_user is None:
+            target_user = User(clerk_user_id=request.clerk_user_id)
+            db.add(target_user)
+            db.commit()
+            db.refresh(target_user)
+    else:
+        # Lookup by email (A(ii)) — invitee must have signed in at least once.
+        email = (request.email or "").strip().lower()
+        target_user = db.exec(
+            select(User).where(func.lower(User.email) == email)
+        ).first()
+
+        if target_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    "No user with that email has signed in to ClauseSphere "
+                    "yet. Ask them to sign in first, or add them by "
+                    "clerk_user_id."
+                ),
+            )
 
     existing_membership = db.exec(
         select(Membership)
