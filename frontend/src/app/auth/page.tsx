@@ -160,10 +160,10 @@ export default function AuthPage() {
             </Link>
           </div>
 
-          <p className="settle mt-8 border-t border-line pt-5 text-[0.84rem] leading-relaxed text-quiet [animation-delay:480ms]">
+          {/* <p className="settle mt-8 border-t border-line pt-5 text-[0.84rem] leading-relaxed text-quiet [animation-delay:480ms]">
             Google is the only way to sign in. There is no separate password to
             create or remember.
-          </p>
+          </p> */}
         </div>
 
         <p className="relative text-[0.78rem] text-quiet lg:hidden">
