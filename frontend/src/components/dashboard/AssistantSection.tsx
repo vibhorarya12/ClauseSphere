@@ -6,13 +6,13 @@ import {
   EmptyState,
   ErrorNotice,
   Icon,
-  Markdown,
   Spinner,
 } from "@/components/workspace-ui";
 import type { ApiRequest } from "@/services/api/apiClient";
 import type { Document } from "@/services/apiTypes";
 import { FIELD } from "./Common";
 import { SourceCard } from "./SourceCard";
+import { StreamedAnswer } from "./StreamedAnswer";
 
 const SUGGESTED_QUESTIONS = [
   "What are the payment deadlines?",
@@ -20,6 +20,21 @@ const SUGGESTED_QUESTIONS = [
   "What is the liability cap?",
   "What are the termination conditions?",
 ];
+
+/**
+ * Removes retrieval internals the model sometimes quotes in its answer, such as
+ * "(Section 4.A, Page 2, Chunk 11)" or "relevance 0.82". Display only.
+ */
+export function cleanAnswer(text: string): string {
+  return text
+    .replace(/,?[ \t]*\bchunks?(?:[ \t]*index)?[ \t]*[:#]?[ \t]*\d+(?:[ \t]*(?:,|and|&|-|–)[ \t]*\d+)*/gi, "")
+    .replace(/,?[ \t]*\brelevance(?:[ \t]*score)?[ \t]*[:=]?[ \t]*\d*\.?\d+%?/gi, "")
+    .replace(/\(\s*,\s*/g, "(")
+    .replace(/\s*,\s*\)/g, ")")
+    .replace(/[ \t]*\(\s*\)/g, "")
+    .replace(/\[\s*\]/g, "")
+    .replace(/[ \t]{2,}/g, " ");
+}
 
 export function AssistantSection({
   request,
@@ -42,6 +57,11 @@ export function AssistantSection({
   const inputId = useId();
   const endRef = useRef<HTMLDivElement>(null);
   const { reset } = chat;
+  // Assistant messages whose reveal animation has finished.
+  const [revealed, setRevealed] = useState<ReadonlySet<number>>(new Set());
+  const markRevealed = (id: number) =>
+    setRevealed((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+  const scrollToEnd = () => endRef.current?.scrollIntoView({ block: "nearest" });
 
   const doc = documents.find((d) => d.document_id === selectedId) ?? documents[0] ?? null;
   const docId = doc?.document_id ?? null;
@@ -148,9 +168,13 @@ export function AssistantSection({
                       <Icon name="sparkle" className="h-3.5 w-3.5" />
                       Answer
                     </p>
-                    <Markdown text={message.text} />
+                    <StreamedAnswer
+                      text={cleanAnswer(message.text)}
+                      onProgress={scrollToEnd}
+                      onDone={() => markRevealed(message.id)}
+                    />
                   </div>
-                  {message.sources.length > 0 ? (
+                  {!revealed.has(message.id) ? null : message.sources.length > 0 ? (
                     <section aria-label="Sources" className="border-l-2 border-lime pl-4">
                       <p className="mb-2 text-[0.74rem] font-semibold text-quiet">
                         Sources · {message.sources.length} {message.sources.length === 1 ? "passage" : "passages"} retrieved

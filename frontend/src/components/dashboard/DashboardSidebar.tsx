@@ -101,7 +101,7 @@ export function DashboardSidebar({
         </div>
         <button
           type="button"
-          onClick={() => void signOut({ redirectUrl: "/" })}
+          onClick={() => void signOut({ redirectUrl: "/auth" })}
           className="mt-3 flex w-full items-center justify-center gap-2 px-3 py-2 text-[0.84rem] text-quiet-dark transition-colors hover:text-lime"
         >
           <Icon name="exit" />

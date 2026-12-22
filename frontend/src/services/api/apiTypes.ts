@@ -52,7 +52,8 @@ export interface OrganizationMember {
 }
 
 export interface AddMemberRequest {
-  clerk_user_id: string;
+  /** The invitee's email (case-insensitive). Never send clerk_user_id with it: that is a 422. */
+  email: string;
   role: OrganizationRole;
 }
 

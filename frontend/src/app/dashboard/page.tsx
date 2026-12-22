@@ -51,7 +51,7 @@ function Authenticated({ clerkUserId }: { clerkUserId: string }) {
               </button>
               <button
                 type="button"
-                onClick={() => void signOut({ redirectUrl: "/" })}
+                onClick={() => void signOut({ redirectUrl: "/auth" })}
                 className="btn btn-ghost"
               >
                 Sign out
@@ -69,7 +69,7 @@ function Authenticated({ clerkUserId }: { clerkUserId: string }) {
       <CreateOrganizationFirst
         request={request}
         refreshUser={refresh}
-        onSignOut={() => void signOut({ redirectUrl: "/" })}
+        onSignOut={() => void signOut({ redirectUrl: "/auth" })}
       />
     );
   }

@@ -5,16 +5,19 @@ export function listMembers(request: ApiRequest, orgId: number): Promise<Organiz
   return request<OrganizationMember[]>(`/organizations/${orgId}/members`);
 }
 
-/** The endpoint takes a Clerk user id, not an email address. */
+/**
+ * Adds an existing ClauseSphere user by email. The person must have signed in
+ * once, otherwise the backend answers 404. Body is { email, role } only.
+ */
 export function addMember(
   request: ApiRequest,
   orgId: number,
-  clerkUserId: string,
+  email: string,
   role: OrganizationRole,
 ): Promise<OrganizationMember> {
   return request<OrganizationMember>(`/organizations/${orgId}/members`, {
     method: "POST",
-    json: { clerk_user_id: clerkUserId, role },
+    json: { email, role },
   });
 }
 

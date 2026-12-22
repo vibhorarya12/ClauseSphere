@@ -17,14 +17,19 @@ export function useMembers(request: ApiRequest, orgId: number) {
   const { refresh } = list;
 
   const mutate = useCallback(
-    async (who: number | "add", action: () => Promise<unknown>): Promise<string | null> => {
+    async (
+      who: number | "add",
+      action: () => Promise<unknown>,
+      explain?: Partial<Record<number, string>>,
+    ): Promise<string | null> => {
       setBusy(who);
       try {
         await action();
         await refresh();
         return null;
       } catch (error) {
-        return describeError(error).message;
+        const info = describeError(error);
+        return (info.status !== null && explain?.[info.status]) || info.message;
       } finally {
         setBusy(null);
       }
@@ -33,8 +38,11 @@ export function useMembers(request: ApiRequest, orgId: number) {
   );
 
   const add = useCallback(
-    (clerkUserId: string, role: OrganizationRole) =>
-      mutate("add", () => addMember(request, orgId, clerkUserId, role)),
+    (email: string, role: OrganizationRole) =>
+      mutate("add", () => addMember(request, orgId, email, role), {
+        404: "This person hasn't signed in to ClauseSphere yet. Ask them to sign in once, then try again.",
+        403: "Only admins can add members.",
+      }),
     [mutate, request, orgId],
   );
   const changeRole = useCallback(

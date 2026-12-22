@@ -7,6 +7,8 @@ import type { OrganizationMember, OrganizationRole } from "@/services/apiTypes";
 import { ConfirmDialog, FIELD, SectionSkeleton } from "./Common";
 import { useToast } from "./Toast";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 type MembersApi = ReturnType<typeof useMembers>;
 
 type Pending =
@@ -29,7 +31,7 @@ export function MembersSection({
   currentUserId: number;
 }) {
   const { notify } = useToast();
-  const [clerkId, setClerkId] = useState("");
+  const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrganizationRole>("member");
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -41,9 +43,9 @@ export function MembersSection({
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
-    const value = clerkId.trim();
-    if (!value) {
-      setFormError("Enter the person's Clerk user id.");
+    const value = email.trim();
+    if (!EMAIL_PATTERN.test(value)) {
+      setFormError("Enter a valid email address.");
       return;
     }
     setFormError(null);
@@ -52,7 +54,7 @@ export function MembersSection({
       setFormError(error);
       notify("error", error);
     } else {
-      setClerkId("");
+      setEmail("");
       notify("success", "Member added.");
     }
   };
@@ -99,7 +101,9 @@ export function MembersSection({
                     <span className="break-all">{memberName(member)}</span>
                     {you && <Chip tone="lime">You</Chip>}
                   </p>
-                  <p className="mt-1 break-all font-mono text-[0.68rem] text-quiet">{member.clerk_user_id}</p>
+                  {!member.email && (
+                    <p className="mt-1 break-all font-mono text-[0.68rem] text-quiet">{member.clerk_user_id}</p>
+                  )}
                 </div>
 
                 {isAdmin ? (
@@ -149,22 +153,23 @@ export function MembersSection({
           <form onSubmit={add} noValidate className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-start">
             <div>
               <label htmlFor={idInput} className="text-[0.82rem] font-semibold">
-                Clerk user id
+                Email address
               </label>
               <input
                 id={idInput}
-                value={clerkId}
-                onChange={(e) => setClerkId(e.target.value)}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={adding}
-                placeholder="user_2abc…"
+                placeholder="name@company.com"
                 aria-describedby={helpId}
                 autoComplete="off"
                 spellCheck={false}
-                className={`${FIELD} mt-1.5 font-mono`}
+                className={`${FIELD} mt-1.5`}
               />
               <p id={helpId} className="mt-1.5 text-[0.76rem] leading-relaxed text-quiet">
-                Members are added by Clerk user id, not email. The person needs to have signed in to
-                ClauseSphere once. Their email shows here after that.
+                The person must have signed in to ClauseSphere at least once. No invitation email is
+                sent: they get access the next time they open the app.
               </p>
             </div>
             <div>
