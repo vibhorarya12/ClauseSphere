@@ -9,6 +9,8 @@ from app.ai.comparison.schemas import (
     ComparisonResponse,
 )
 from app.api.dependencies import get_organization_and_membership
+from app.cache.semantic_cache import get_cached, store_cache, to_result_dict
+from app.core.config import settings
 from app.db.models import Document, Membership, Organization
 from app.db.session import get_db
 
@@ -18,8 +20,6 @@ router = APIRouter(
     prefix="/organizations/{org_id}/comparison",
     tags=["Comparison"],
 )
-
-
 
 
 @router.post("/compare", response_model=ComparisonResponse)
@@ -53,12 +53,41 @@ def compare_documents(
             ),
         )
 
-    try:
-        return run_comparison(request)
+    # Canonical cache query string from the sorted topic values.
+    cache_query = "|".join(
+        sorted(t.value for t in request.comparison_topics)
+    )
 
+    cached = get_cached(
+        db,
+        operation="comparison",
+        organization_id=org.id,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=cache_query,
+    )
+    if cached is not None:
+        logger.info("Semantic cache hit", extra={"operation": "comparison"})
+        return ComparisonResponse(**cached)
+
+    try:
+        response = run_comparison(request)
     except Exception as exc:
         logger.exception("Document comparison failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error.",
         ) from exc
+
+    store_cache(
+        db,
+        operation="comparison",
+        organization_id=org.id,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=cache_query,
+        result=to_result_dict(response),
+        ttl_seconds=settings.semantic_cache_ttl_comparison_seconds,
+    )
+
+    return response

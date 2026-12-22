@@ -25,5 +25,12 @@ class Settings(BaseSettings):
     demo_max_file_size_mb: int = 5
     demo_cookie_insecure: bool = False
 
+    # --- Semantic cache ---
+    semantic_cache_enabled: bool = True
+    semantic_cache_similarity_threshold: float = 0.92
+    semantic_cache_ttl_chat_seconds: int = 86400          # 24 hours
+    semantic_cache_ttl_comparison_seconds: int = 604800   # 7 days
+    semantic_cache_ttl_analysis_seconds: int = 604800     # 7 days
+
 
 settings = Settings()

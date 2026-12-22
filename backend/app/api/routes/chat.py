@@ -7,6 +7,8 @@ from sqlmodel import Session, select
 from app.ai.rag.rag_chain import answer_question
 from app.ai.rag.schemas import RAGResponse
 from app.api.dependencies import get_organization_and_membership
+from app.cache.semantic_cache import get_cached, store_cache, to_result_dict
+from app.core.config import settings
 from app.db.models import Document, Membership, Organization
 from app.db.session import get_db
 
@@ -62,17 +64,42 @@ def ask_question(
             detail="Document not found in this organization.",
         )
 
+    # Semantic cache lookup (before the LLM call)
+    cached = get_cached(
+        db,
+        operation="chat",
+        organization_id=org.id,
+        document_ids=[request.document_id],
+        top_k=request.top_k,
+        query_text=request.question,
+    )
+    if cached is not None:
+        logger.info("Semantic cache hit", extra={"operation": "chat"})
+        return RAGResponse(**cached)
+
     try:
         response = answer_question(
             question=request.question,
             document_id=request.document_id,
             top_k=request.top_k,
         )
-        return response
-
     except Exception as exc:
         logger.exception("Chat query failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to generate an answer.",
         ) from exc
+
+    # Store the result in the semantic cache
+    store_cache(
+        db,
+        operation="chat",
+        organization_id=org.id,
+        document_ids=[request.document_id],
+        top_k=request.top_k,
+        query_text=request.question,
+        result=to_result_dict(response),
+        ttl_seconds=settings.semantic_cache_ttl_chat_seconds,
+    )
+
+    return response

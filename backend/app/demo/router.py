@@ -1,20 +1,37 @@
 from datetime import datetime, timedelta, timezone
-from fastapi import HTTPException
-from fastapi import APIRouter, Depends, Response, status
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+import logging
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from sqlalchemy import or_
+from sqlmodel import Session, select
+
+from app.ai.comparison.comparison_service import run_comparison
+from app.ai.comparison.schemas import (
+    ComparisonRequest,
+    ComparisonResponse,
+)
+from app.ai.ingestion.pipeline import process_file
+from app.ai.rag.rag_chain import answer_question
+from app.ai.rag.schemas import RAGResponse
+from app.cache.semantic_cache import get_cached, store_cache, to_result_dict
 from app.core.config import settings
 from app.db.session import get_db
 from app.demo.auth import (
     generate_session_token,
     hash_session_token,
 )
-import logging
-from app.ai.rag.rag_chain import answer_question
-from app.ai.rag.schemas import RAGResponse
-from app.ai.comparison.comparison_service import run_comparison
-from app.ai.comparison.schemas import (
-    ComparisonRequest,
-    ComparisonResponse,
-)
+from app.demo.dependencies import get_demo_session
+from app.demo.models import DemoDocument, DemoSession
 from app.demo.schemas import (
     DemoAnalysisRequest,
     DemoAnalysisResponse,
@@ -24,33 +41,65 @@ from app.demo.schemas import (
     DemoSessionResponse,
     DemoWorkspaceResponse,
 )
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
-from fastapi import File, UploadFile
-from app.ai.ingestion.pipeline import process_file
-
-
-from sqlmodel import Session
-
-from sqlalchemy import or_
-from sqlmodel import Session, select
-
-from app.demo.dependencies import get_demo_session
-from app.demo.models import DemoDocument, DemoSession
-from app.demo.schemas import (
-    DemoAnalysisRequest,
-    DemoAnalysisResponse,
-    DemoDocumentSummary,
-    DemoSessionResponse,
-    DemoWorkspaceResponse,
-)
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/demo", tags=["Demo"])
 
 COOKIE_NAME = "clausesphere_demo_session"
+ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+DEMO_CAPABILITIES = ["analysis", "chat", "comparison", "upload"]
 
-logger = logging.getLogger(__name__)
+
+def _doc_to_summary(
+    doc: DemoDocument,
+    current_session_id: int,
+) -> DemoDocumentSummary:
+    return DemoDocumentSummary(
+        document_id=doc.document_id,
+        filename=doc.filename,
+        display_name=doc.display_name,
+        chunk_count=doc.chunk_count,
+        is_upload=(doc.owner_session_id == current_session_id),
+    )
+
+
+def _accessible_documents(
+    db: Session,
+    session_id: int,
+) -> list[DemoDocument]:
+    return list(db.exec(
+        select(DemoDocument).where(
+            or_(
+                DemoDocument.owner_session_id.is_(None),
+                DemoDocument.owner_session_id == session_id,
+            )
+        )
+    ).all())
+
+
+def _verify_documents_accessible(
+    db: Session,
+    session_row: DemoSession,
+    document_ids: list[str],
+) -> None:
+    docs = _accessible_documents(db, session_row.id)
+    accessible_ids = {d.document_id for d in docs}
+    missing = [d for d in document_ids if d not in accessible_ids]
+
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                "Document(s) not found in this demo workspace: "
+                + ", ".join(missing)
+            ),
+        )
+
+
+# --------------------------------------------------
+# Session management
+# --------------------------------------------------
 
 @router.post(
     "/sessions",
@@ -81,11 +130,6 @@ def create_demo_session(
     db.commit()
     db.refresh(session_row)
 
-    # Cookie: HttpOnly (not readable by JS), Secure (HTTPS only),
-    # SameSite=Lax (sent on top-level navigations, not cross-site
-    # subrequests). The cookie value is the plaintext token; the
-    # database holds only its hash.
-    # app/demo/router.py
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
@@ -113,29 +157,6 @@ def create_demo_session(
         ),
     )
 
-def _verify_documents_accessible(
-    db: Session,
-    session_row: DemoSession,
-    document_ids: list[str],
-) -> None:
-    """
-    Raise 404 if any of document_ids is not accessible to
-    this guest session (not a shared sample and not the
-    guest's own upload).
-    """
-    docs = _accessible_documents(db, session_row.id)
-    accessible_ids = {d.document_id for d in docs}
-    missing = [d for d in document_ids if d not in accessible_ids]
-
-    if missing:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                "Document(s) not found in this demo workspace: "
-                + ", ".join(missing)
-            ),
-        )
-
 
 @router.get("/sessions/me")
 def get_my_demo_session(
@@ -149,35 +170,9 @@ def get_my_demo_session(
     }
 
 
-DEMO_CAPABILITIES = ["analysis", "chat", "comparison", "upload"]
-
-
-def _doc_to_summary(
-    doc: DemoDocument,
-    current_session_id: int,
-) -> DemoDocumentSummary:
-    return DemoDocumentSummary(
-        document_id=doc.document_id,
-        filename=doc.filename,
-        display_name=doc.display_name,
-        chunk_count=doc.chunk_count,
-        is_upload=(doc.owner_session_id == current_session_id),
-    )
-
-
-def _accessible_documents(
-    db: Session,
-    session_id: int,
-) -> list[DemoDocument]:
-    return list(db.exec(
-        select(DemoDocument).where(
-            or_(
-                DemoDocument.owner_session_id.is_(None),
-                DemoDocument.owner_session_id == session_id,
-            )
-        )
-    ).all())
-
+# --------------------------------------------------
+# Workspace & documents
+# --------------------------------------------------
 
 @router.get("/workspace", response_model=DemoWorkspaceResponse)
 def get_workspace(
@@ -217,13 +212,31 @@ def list_demo_documents(
     return [_doc_to_summary(d, session_row.id) for d in docs]
 
 
+# --------------------------------------------------
+# AI operations
+# --------------------------------------------------
+
 @router.post("/analysis", response_model=DemoAnalysisResponse)
 def run_demo_analysis(
     request: DemoAnalysisRequest,
     session_row: DemoSession = Depends(get_demo_session),
     db: Session = Depends(get_db),
 ):
-    # 1. Check analysis quota
+    # 1. Semantic cache lookup BEFORE quota checks — a cache hit
+    #    does not consume the guest's quota.
+    cached = get_cached(
+        db,
+        operation="analysis",
+        organization_id=None,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=request.user_query,
+    )
+    if cached is not None:
+        logger.info("Semantic cache hit", extra={"operation": "analysis"})
+        return DemoAnalysisResponse(**cached)
+
+    # 2. Check analysis quota
     if session_row.analysis_count >= settings.demo_max_analyses:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -233,7 +246,7 @@ def run_demo_analysis(
             ),
         )
 
-    # 2. Check token budget
+    # 3. Check token budget
     tokens_remaining = (
         session_row.tokens_budget - session_row.tokens_consumed
     )
@@ -243,10 +256,10 @@ def run_demo_analysis(
             detail="Token budget exhausted for analysis.",
         )
 
-    # 3. Verify all document_ids are accessible to this guest
+    # 4. Verify all document_ids are accessible to this guest
     _verify_documents_accessible(db, session_row, request.document_ids)
 
-    # 4. Import graph lazily (same as the org-scoped analysis route)
+    # 5. Invoke the graph (lazy import)
     from supervisor_basics import graph
 
     try:
@@ -259,28 +272,38 @@ def run_demo_analysis(
             "agent_results": {},
             "final_response": "",
         })
-    except Exception as exc:
-        # The graph failed; do NOT increment the quota (no charge
-        # for a failed operation in this minimal version).
-        import logging
-        logging.getLogger(__name__).exception(
-            "Demo analysis graph invocation failed"
-        )
+    except Exception:
+        logger.exception("Demo analysis graph invocation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error.",
-        ) from exc
+        )
 
-    # 5. Increment counters on success
+    # 6. Increment counters on success
     session_row.analysis_count += 1
     session_row.tokens_consumed += settings.demo_flat_analysis_tokens
     db.add(session_row)
     db.commit()
 
-    return DemoAnalysisResponse(
+    response = DemoAnalysisResponse(
         final_response=result.get("final_response", ""),
         agent_results=result.get("agent_results", {}),
     )
+
+    # 7. Store in the semantic cache
+    store_cache(
+        db,
+        operation="analysis",
+        organization_id=None,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=request.user_query,
+        result=to_result_dict(response),
+        ttl_seconds=settings.semantic_cache_ttl_analysis_seconds,
+    )
+
+    return response
+
 
 @router.post("/chat", response_model=RAGResponse)
 def run_demo_chat(
@@ -288,6 +311,20 @@ def run_demo_chat(
     session_row: DemoSession = Depends(get_demo_session),
     db: Session = Depends(get_db),
 ):
+    # 1. Semantic cache lookup BEFORE quota checks
+    cached = get_cached(
+        db,
+        operation="chat",
+        organization_id=None,
+        document_ids=[request.document_id],
+        top_k=request.top_k,
+        query_text=request.question,
+    )
+    if cached is not None:
+        logger.info("Semantic cache hit", extra={"operation": "chat"})
+        return RAGResponse(**cached)
+
+    # 2. Quota checks
     if session_row.question_count >= settings.demo_max_questions:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -308,6 +345,7 @@ def run_demo_chat(
 
     _verify_documents_accessible(db, session_row, [request.document_id])
 
+    # 3. Run the RAG chain
     try:
         response = answer_question(
             question=request.question,
@@ -315,19 +353,29 @@ def run_demo_chat(
             top_k=request.top_k,
         )
     except Exception:
-        import logging
-        logging.getLogger(__name__).exception(
-            "Demo chat invocation failed"
-        )
+        logger.exception("Demo chat invocation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error.",
         )
 
+    # 4. Increment quota counters on success
     session_row.question_count += 1
     session_row.tokens_consumed += settings.demo_flat_question_tokens
     db.add(session_row)
     db.commit()
+
+    # 5. Store in the semantic cache
+    store_cache(
+        db,
+        operation="chat",
+        organization_id=None,
+        document_ids=[request.document_id],
+        top_k=request.top_k,
+        query_text=request.question,
+        result=to_result_dict(response),
+        ttl_seconds=settings.semantic_cache_ttl_chat_seconds,
+    )
 
     return response
 
@@ -338,6 +386,23 @@ def run_demo_comparison(
     session_row: DemoSession = Depends(get_demo_session),
     db: Session = Depends(get_db),
 ):
+    # DemoComparisonRequest.comparison_topics is list[str] — not the enum.
+    cache_query = "|".join(sorted(request.comparison_topics))
+
+    # 1. Semantic cache lookup BEFORE quota checks
+    cached = get_cached(
+        db,
+        operation="comparison",
+        organization_id=None,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=cache_query,
+    )
+    if cached is not None:
+        logger.info("Semantic cache hit", extra={"operation": "comparison"})
+        return ComparisonResponse(**cached)
+
+    # 2. Quota checks
     if session_row.comparison_count >= settings.demo_max_comparisons:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -358,6 +423,7 @@ def run_demo_comparison(
 
     _verify_documents_accessible(db, session_row, request.document_ids)
 
+    # 3. Run comparison
     try:
         comparison_request = ComparisonRequest(
             document_ids=request.document_ids,
@@ -365,24 +431,36 @@ def run_demo_comparison(
         )
         response = run_comparison(comparison_request)
     except Exception:
-        import logging
-        logging.getLogger(__name__).exception(
-            "Demo comparison invocation failed"
-        )
+        logger.exception("Demo comparison invocation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error.",
         )
 
+    # 4. Increment counters
     session_row.comparison_count += 1
     session_row.tokens_consumed += settings.demo_flat_comparison_tokens
     db.add(session_row)
     db.commit()
 
+    # 5. Store in the semantic cache
+    store_cache(
+        db,
+        operation="comparison",
+        organization_id=None,
+        document_ids=sorted(request.document_ids),
+        top_k=None,
+        query_text=cache_query,
+        result=to_result_dict(response),
+        ttl_seconds=settings.semantic_cache_ttl_comparison_seconds,
+    )
+
     return response
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 
+# --------------------------------------------------
+# Document upload
+# --------------------------------------------------
 
 @router.post(
     "/documents/upload",
@@ -465,9 +543,7 @@ async def upload_demo_document(
     except HTTPException:
         raise
     except Exception:
-        logging.getLogger(__name__).exception(
-            "Demo document upload failed"
-        )
+        logger.exception("Demo document upload failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Document processing failed.",

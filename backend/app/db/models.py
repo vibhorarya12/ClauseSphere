@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel, UniqueConstraint
 
+from sqlalchemy import JSON, Column
+from pgvector.sqlalchemy import Vector
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -66,3 +68,28 @@ class Document(SQLModel, table=True):
     filename: str
     chunk_count: int = Field(default=0)
     created_at: datetime = Field(default_factory=_utcnow)
+
+
+
+
+
+class SemanticCacheEntry(SQLModel, table=True):
+    __tablename__ = "semantic_cache"
+
+    id: int | None = Field(default=None, primary_key=True)
+    operation: str = Field(index=True)
+    organization_id: int | None = Field(default=None, index=True)
+    document_ids: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
+    top_k: int | None = Field(default=None)
+    query_text: str
+    embedding: list[float] = Field(
+        sa_column=Column(Vector(1024), nullable=False),
+    )
+    result_json: dict = Field(
+        sa_column=Column(JSON, nullable=False),
+    )
+    created_at: datetime
+    expires_at: datetime = Field(index=True)
