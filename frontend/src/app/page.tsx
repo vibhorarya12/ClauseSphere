@@ -10,6 +10,7 @@ import {
   ArtStructure,
 } from "@/components/capability-art";
 import { HeroWorkspace } from "@/components/hero-workspace";
+import { InPageScroll } from "@/components/in-page-scroll";
 import { PlatformShowcase } from "@/components/platform-showcase";
 import { SectionLabel } from "@/components/section-label";
 import { SiteNav } from "@/components/site-nav";
@@ -543,6 +544,7 @@ export default function Home() {
       >
         Skip to content
       </a>
+      <InPageScroll />
       <SiteNav />
       <main id="main">
         <Hero />
