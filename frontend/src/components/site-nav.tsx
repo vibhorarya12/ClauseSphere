@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Wordmark } from "./brand-mark";
 
@@ -62,9 +63,9 @@ export function SiteNav() {
             Contribute
             <span className="sr-only"> on GitHub (opens in a new tab)</span>
           </a>
-          <a href="#platform" className="btn btn-ink hidden md:inline-flex">
+          <Link href="/dashboard" className="btn btn-ink hidden md:inline-flex">
             Explore ClauseSphere
-          </a>
+          </Link>
           <button
             type="button"
             aria-expanded={open}
@@ -108,13 +109,13 @@ export function SiteNav() {
                 </li>
               ))}
             </ul>
-            <a
-              href="#platform"
+            <Link
+              href="/dashboard"
               onClick={close}
               className="btn btn-ink mt-6 w-full"
             >
               Explore ClauseSphere
-            </a>
+            </Link>
             <a
               href={GITHUB_URL}
               target="_blank"

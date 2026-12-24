@@ -78,9 +78,15 @@ function Hero() {
                 →
               </span>
             </Link>
-            <a href="#platform" className="btn btn-ghost">
-              Explore the platform
-            </a>
+            <Link href="/dashboard" className="btn btn-ghost group gap-2.5">
+              Explore ClauseSphere
+              <span
+                aria-hidden
+                className="transition-transform duration-300 group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </Link>
           </div>
           <p className="settle mt-4 text-[0.82rem] text-quiet [animation-delay:800ms]">
             No account needed. Sample agreements included.
