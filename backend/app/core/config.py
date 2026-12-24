@@ -33,4 +33,10 @@ class Settings(BaseSettings):
     semantic_cache_ttl_analysis_seconds: int = 604800     # 7 days
 
 
+    # --- Guardrails ---
+    guardrail_enabled: bool = True
+    guardrail_max_answer_chars: int = 4000
+    guardrail_grounding_threshold: float = 0.5
+    guardrail_verifier_enabled: bool = True
+
 settings = Settings()

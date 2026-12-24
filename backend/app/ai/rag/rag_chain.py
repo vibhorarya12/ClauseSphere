@@ -1,3 +1,4 @@
+import logging
 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -9,8 +10,15 @@ from app.ai.retrieval.reranker import (
     filter_relevant_chunks,
 )
 from app.ai.retrieval.context_builder import build_context
+from app.ai.rag.schemas import (
+    RAGResponse,
+    SourceReference,
+    GuardrailResultSummary,
+)
+from app.core.config import settings
+from app.guardrails.rag_guardrails import validate_rag_response
 
-from app.ai.rag.schemas import RAGResponse, SourceReference
+logger = logging.getLogger(__name__)
 
 
 RAG_PROMPT = ChatPromptTemplate.from_messages([
@@ -63,7 +71,6 @@ def answer_question(
     )
 
     # 3. Filter out chunks below the relevance threshold
-    # 3. Filter out chunks below the relevance threshold
     relevant_chunks = filter_relevant_chunks(reranked_chunks)[:top_k]
 
     # 4. Handle the case where no relevant chunks are found
@@ -105,10 +112,35 @@ def answer_question(
             )
         )
 
-    # 8. Return validated structured response
+    # 8. Run guardrails on the answer
+    guardrail_result = None
+
+    if settings.guardrail_enabled:
+        g = validate_rag_response(
+            answer=answer,
+            sources=[s.model_dump() for s in sources],
+            retrieved_evidence=relevant_chunks,
+            llm=llm,
+        )
+
+        guardrail_result = GuardrailResultSummary(
+            grounded=g.grounded,
+            citations_valid=g.citations_valid,
+            within_length=g.within_length,
+            issues=g.issues,
+        )
+
+        if g.issues:
+            logger.warning(
+                "Guardrail issues on RAG answer: %s",
+                "; ".join(g.issues),
+            )
+
+    # 9. Return structured response
     return RAGResponse(
         question=question,
         answer=answer,
         sources=sources,
         retrieval_count=len(sources),
+        guardrail_result=guardrail_result,
     )

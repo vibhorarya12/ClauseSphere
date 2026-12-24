@@ -55,7 +55,7 @@ def rerank_chunks(
 
 def filter_relevant_chunks(
     chunks: list[dict],
-    threshold: float = 0.0,      # ← normalized threshold, not 0.0
+    threshold: float = 0.01,      # ← normalized threshold, not 0.0
 ) -> list[dict]:
     return [
         chunk
