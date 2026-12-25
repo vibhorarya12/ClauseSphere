@@ -157,7 +157,7 @@ export function AssistantSection({
             chat.messages.map((message) =>
               message.role === "user" ? (
                 <div key={message.id} className="flex justify-end">
-                  <p className="max-w-[85%] whitespace-pre-wrap break-words bg-ink px-4 py-3 text-[0.92rem] leading-relaxed text-ivory">
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl break-words bg-ink px-4 py-3 text-[0.92rem] leading-relaxed text-ivory">
                     {message.text}
                   </p>
                 </div>
