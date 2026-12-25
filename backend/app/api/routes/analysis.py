@@ -5,8 +5,13 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.api.dependencies import get_organization_and_membership
+from app.core.config import settings
 from app.db.models import Document, Membership, Organization
 from app.db.session import get_db
+from app.guardrails.input_guardrails import (
+    detect_prompt_injection,
+    validate_query_length,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +41,26 @@ def run_analysis(
     db: Session = Depends(get_db),
 ):
     org, _membership = org_and_membership
+
+    # Input guardrails — reject prompt injection / overly long query
+    if settings.guardrail_input_injection_check:
+        inj = detect_prompt_injection(request.user_query)
+        if inj.detected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=inj.reason or "Prompt injection detected in query.",
+            )
+
+    if not validate_query_length(
+        request.user_query, settings.guardrail_max_query_chars
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Query exceeds maximum length "
+                f"({settings.guardrail_max_query_chars} chars)."
+            ),
+        )
 
     # Verify every requested document_id belongs to this organization.
     docs = db.exec(

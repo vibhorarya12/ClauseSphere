@@ -3,6 +3,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import logging
 
+from app.guardrails.input_guardrails import (
+    detect_prompt_injection,
+    validate_query_length,
+)
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -222,6 +227,26 @@ def run_demo_analysis(
     session_row: DemoSession = Depends(get_demo_session),
     db: Session = Depends(get_db),
 ):
+    # Input guardrails — reject prompt injection / overly long query
+    if settings.guardrail_input_injection_check:
+        inj = detect_prompt_injection(request.user_query)
+        if inj.detected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=inj.reason or "Prompt injection detected in query.",
+            )
+
+    if not validate_query_length(
+        request.user_query, settings.guardrail_max_query_chars
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Query exceeds maximum length "
+                f"({settings.guardrail_max_query_chars} chars)."
+            ),
+        )
+
     # 1. Semantic cache lookup BEFORE quota checks — a cache hit
     #    does not consume the guest's quota.
     cached = get_cached(
@@ -311,6 +336,27 @@ def run_demo_chat(
     session_row: DemoSession = Depends(get_demo_session),
     db: Session = Depends(get_db),
 ):
+
+    # Input guardrails — reject prompt injection / overly long query
+    if settings.guardrail_input_injection_check:
+        inj = detect_prompt_injection(request.question)
+        if inj.detected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=inj.reason or "Prompt injection detected in query.",
+            )
+
+    if not validate_query_length(
+        request.question, settings.guardrail_max_query_chars
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Query exceeds maximum length "
+                f"({settings.guardrail_max_query_chars} chars)."
+            ),
+        )
+
     # 1. Semantic cache lookup BEFORE quota checks
     cached = get_cached(
         db,

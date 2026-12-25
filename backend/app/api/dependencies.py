@@ -11,7 +11,8 @@ from app.db.models import Membership, Organization, User
 from app.db.session import get_db
 
 _bearer_scheme = HTTPBearer(auto_error=False)
-
+import logging
+logger = logging.getLogger(__name__)
 
 @lru_cache(maxsize=1)
 def _get_jwks_client() -> PyJWKClient:
@@ -42,6 +43,7 @@ def get_current_user(
             algorithms=["RS256"],
             issuer=settings.clerk_issuer,
             options={"require": ["exp", "iat", "sub"]},
+            leeway=5,
         )
     except jwt.ExpiredSignatureError:
         raise HTTPException(
@@ -55,6 +57,14 @@ def get_current_user(
             detail=f"Invalid token: {exc}",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
+
+    except jwt.ExpiredSignatureError:
+        logger.warning("Auth 401: token expired")
+        raise HTTPException(401, "Token has expired.", ...)
+
+    except jwt.InvalidTokenError as exc:
+        logger.warning("Auth 401: invalid token — %s", exc)
+        raise HTTPException(401, f"Invalid token: {exc}", ...)
 
     return claims
 

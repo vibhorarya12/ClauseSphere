@@ -11,7 +11,10 @@ from app.cache.semantic_cache import get_cached, store_cache, to_result_dict
 from app.core.config import settings
 from app.db.models import Document, Membership, Organization
 from app.db.session import get_db
-
+from app.guardrails.input_guardrails import (
+    detect_prompt_injection,
+    validate_query_length,
+)
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
@@ -62,6 +65,26 @@ def ask_question(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Document not found in this organization.",
+        )
+
+    # Input guardrails — reject prompt injection / overly long query
+    if settings.guardrail_input_injection_check:
+        inj = detect_prompt_injection(request.question)
+        if inj.detected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=inj.reason or "Prompt injection detected in query.",
+            )
+
+    if not validate_query_length(
+        request.question, settings.guardrail_max_query_chars
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Query exceeds maximum length "
+                f"({settings.guardrail_max_query_chars} chars)."
+            ),
         )
 
     # Semantic cache lookup (before the LLM call)

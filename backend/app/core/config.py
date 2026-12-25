@@ -39,4 +39,8 @@ class Settings(BaseSettings):
     guardrail_grounding_threshold: float = 0.5
     guardrail_verifier_enabled: bool = True
 
+    # --- Guardrails: input ---
+    guardrail_max_query_chars: int = 1000
+    guardrail_input_injection_check: bool = True
+
 settings = Settings()
