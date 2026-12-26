@@ -43,4 +43,8 @@ class Settings(BaseSettings):
     guardrail_max_query_chars: int = 1000
     guardrail_input_injection_check: bool = True
 
+    # --- Qdrant ---
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: str | None = None
+
 settings = Settings()

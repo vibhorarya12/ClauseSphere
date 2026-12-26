@@ -14,16 +14,16 @@ from app.demo.models import DemoDocument
 # earlier testing. Their document_ids match the Qdrant UUIDs.
 DEMO_SAMPLE_DOCUMENTS = [
     {
-        "document_id": "e816b1c6-1b26-41da-a801-3e5894732e8e",
+        "document_id": "cfd02d0e-5b51-4463-a6bc-497fc5d534a5",
         "filename": "vendor_agreement.pdf",
         "display_name": "Vendor Agreement (PDF)",
-        "chunk_count": 32,
+        "chunk_count": 31,
     },
     {
-        "document_id": "e6cd8fa2-4cf8-4806-a99a-b622e2cdf1e9",
+        "document_id": "242db63d-72ea-459d-abb5-89d628d3650d",
         "filename": "vendor_agreement.docx",
         "display_name": "Vendor Agreement (DOCX)",
-        "chunk_count": 31,
+        "chunk_count": 39,
     },
 ]
 

@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from uuid import uuid4
 
@@ -13,16 +12,15 @@ from qdrant_client.models import (
     Filter,
     FieldCondition,
     MatchValue,
+    MatchAny,
     Prefetch,
     Fusion,
     FusionQuery,
-MatchAny
 )
 
 from app.ai.ingestion.embedder import generate_hybrid_embeddings
+from app.core.config import settings
 
-
-QDRANT_URL = "http://localhost:6333"
 
 COLLECTION_NAME = "clausesphere_hybrid_chunks"
 
@@ -32,8 +30,19 @@ DISTANCE_METRIC = Distance.COSINE
 
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
-    """Create and cache the Qdrant client."""
-    return QdrantClient(url=QDRANT_URL)
+    """
+    Create and cache the Qdrant client.
+
+    Uses settings.qdrant_url and settings.qdrant_api_key — these
+    default to the local Qdrant (http://localhost:6333, no key) and
+    can be overridden via .env for Qdrant Cloud.
+    """
+    client_kwargs: dict = {"url": settings.qdrant_url}
+
+    if settings.qdrant_api_key:
+        client_kwargs["api_key"] = settings.qdrant_api_key
+
+    return QdrantClient(**client_kwargs)
 
 
 def create_collection() -> None:
@@ -112,7 +121,6 @@ def upsert_chunks(chunks: list[dict]) -> None:
         points=points,
         wait=True,
     )
-
 
 
 def search_chunks(
@@ -215,4 +223,3 @@ def search_chunks(
         }
         for point in results.points
     ]
-
