@@ -1,79 +1,110 @@
+"""
+Embeddings via the Jina AI API.
 
-from functools import lru_cache
+Replaces the local FlagEmbedding BGE-M3 model — the API returns
+dense vectors (1024 dims for jina-embeddings-v3). The sparse
+(lexical) vector from the local hybrid model is no longer
+produced — retrieval is dense-only.
+"""
 
-import numpy as np
-from FlagEmbedding import BGEM3FlagModel
+import logging
+import os
 
-MODEL_NAME = "BAAI/bge-m3"
-VECTOR_SIZE = 1024
+import httpx
+
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+JINA_URL = "https://api.jina.ai/v1/embeddings"
 
 
-@lru_cache(maxsize=1)
-def get_embedding_model():
-    return BGEM3FlagModel(
-        MODEL_NAME,
-        use_fp16=False,
+def _jina_request(inputs: list[str]) -> list[list[float]]:
+    """
+    Call the Jina embeddings endpoint for a batch of texts.
+    Returns a list of dense embedding vectors (same order as input).
+    """
+    api_key = settings.jina_api_key or os.environ.get("JINA_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("JINA_API_KEY is not configured.")
+
+    response = httpx.post(
+        JINA_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": settings.jina_embedding_model,
+            "input": inputs,
+            "dimensions": settings.jina_embedding_dimensions,
+            "task": "retrieval.passage",   # for chunks — retrieval.doc for queries
+        },
+        timeout=60,
     )
 
+    if response.status_code != 200:
+        logger.error(
+            "Jina embeddings API error: %s %s",
+            response.status_code,
+            response.text,
+        )
+        raise RuntimeError(
+            f"Jina embeddings API error: {response.status_code}"
+        )
 
-def generate_hybrid_embeddings(
-    texts: list[str],
-    batch_size: int = 8,
-) -> list[dict]:
+    data = response.json()
 
-    if batch_size <= 0:
-        raise ValueError("Batch size must be greater than zero")
-
-    if not texts:
-        return []
-
-    if any(not text or not text.strip() for text in texts):
-        raise ValueError("Text list cannot contain empty values")
-
-    model = get_embedding_model()
-
-    output = model.encode(
-        texts,
-        batch_size=batch_size,
-        return_dense=True,
-        return_sparse=True,
-        return_colbert_vecs=False,
-    )
-
-    results = []
-
-    for dense_vector, sparse_weights in zip(
-        output["dense_vecs"],
-        output["lexical_weights"],
-    ):
-        dense_vector = np.asarray(dense_vector, dtype=np.float32)
-
-        # Ensure dense vectors are normalized.
-        norm = np.linalg.norm(dense_vector)
-        if norm > 0:
-            dense_vector = dense_vector / norm
-
-        sparse_indices = [
-            int(token_id) for token_id in sparse_weights.keys()
-        ]
-
-        sparse_values = [
-            float(weight) for weight in sparse_weights.values()
-        ]
-
-        results.append({
-            "dense": dense_vector.tolist(),
-            "sparse": {
-                "indices": sparse_indices,
-                "values": sparse_values,
-            },
-        })
-
-    return results
+    # Jina returns data sorted by index — map back to input order
+    results = sorted(data["data"], key=lambda d: d["index"])
+    return [r["embedding"] for r in results]
 
 
 def generate_embedding(text: str) -> list[float]:
+    """
+    Embed a single text via the Jina API.
+    """
     if not text or not text.strip():
-        raise ValueError("Text cannot be empty")
+        raise ValueError("Text cannot be empty.")
 
-    return generate_hybrid_embeddings([text])[0]["dense"]
+    return _jina_request([text])[0]
+
+
+def generate_multiple_embeddings(texts: list[str]) -> list[list[float]]:
+    """
+    Batch-embed multiple texts via the Jina API.
+    """
+    if not texts:
+        return []
+
+    if any(not t or not t.strip() for t in texts):
+        raise ValueError("Texts cannot contain empty entries.")
+
+    return _jina_request(texts)
+
+
+def generate_hybrid_embeddings(texts: list[str]) -> list[dict]:
+    """
+    Backward-compatible wrapper — returns the dense vector
+    only (sparse is None — the Jina API does not return a
+    sparse / lexical vector).
+
+    Callers that use the sparse vector will need updating —
+    see `qdrant_store.py` (dense-only collection and search).
+    """
+    if not texts:
+        return []
+
+    if any(not t or not t.strip() for t in texts):
+        raise ValueError("Texts cannot contain empty entries.")
+
+    dense_vectors = _jina_request(texts)
+
+    return [
+        {
+            "dense": dense,
+            "sparse": None,
+        }
+        for dense in dense_vectors
+    ]

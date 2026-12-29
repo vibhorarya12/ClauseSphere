@@ -1,13 +1,3 @@
-"""
-Tests for the semantic cache.
-
-Because the test database is SQLite (in-memory) and pgvector is
-Postgres-only, the cache service is tested with a mocked DB session
-and a mocked embedder. Route-level tests mock the cache service
-functions (`get_cached` / `store_cache`) to verify that routes call
-them correctly and skip the LLM on a cache hit.
-"""
-
 from unittest.mock import patch
 
 import pytest
@@ -15,17 +5,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from app.ai.agents.schemas import EvidenceSupportStatus
 from app.api.dependencies import get_current_user
 from app.cache import semantic_cache
 from app.db.session import get_db
-from app.demo.models import DemoDocument
 from app.demo.seed import seed_demo_documents
 from app.main import app
 
 
-# ===========================================================================
-# Unit tests — service level (mocked DB + mocked embedder)
-# ===========================================================================
+SAMPLE_PDF_DOC_ID = "cfd02d0e-5b51-4463-a6bc-497fc5d534a5"
+
 
 class _FakeResult:
     """Mimics the SQLAlchemy result .first() for the semantic cache query."""
@@ -55,7 +44,7 @@ class _FakeDB:
 
 
 def test_get_cached_returns_result_when_similarity_above_threshold():
-    fake_row = ({"answer": "cached"}, 0.95)  # (result_json, similarity)
+    fake_row = ({"answer": "cached"}, 0.95)
     db = _FakeDB(row=fake_row)
 
     with patch.object(
@@ -74,7 +63,7 @@ def test_get_cached_returns_result_when_similarity_above_threshold():
 
 
 def test_get_cached_returns_none_when_similarity_below_threshold():
-    fake_row = ({"answer": "cached"}, 0.5)  # below default 0.92
+    fake_row = ({"answer": "cached"}, 0.5)
     db = _FakeDB(row=fake_row)
 
     with patch.object(
@@ -137,10 +126,6 @@ def test_store_cache_adds_entry_and_commits():
     assert entry.result_json == {"answer": "ok"}
 
 
-# ===========================================================================
-# Route-level tests — org-scoped chat with mocked cache
-# ===========================================================================
-
 @pytest.fixture(name="org_client")
 def org_client_fixture():
     engine = create_engine(
@@ -151,11 +136,16 @@ def org_client_fixture():
     SQLModel.metadata.create_all(engine)
 
     from app.db.models import Document, Membership, Organization, User
+
     with Session(engine) as s:
         u1 = User(clerk_user_id="clerk_user_test_1", email="u1@example.com")
-        s.add(u1); s.commit(); s.refresh(u1)
+        s.add(u1)
+        s.commit()
+        s.refresh(u1)
         org = Organization(name="Org")
-        s.add(org); s.commit(); s.refresh(org)
+        s.add(org)
+        s.commit()
+        s.refresh(org)
         s.add(Membership(user_id=u1.id, organization_id=org.id, role="admin"))
         s.add(Document(
             document_id="doc-1",
@@ -191,7 +181,6 @@ def org_client_fixture():
 def test_org_chat_cache_hit_skips_llm(
     mock_answer, mock_get_cached, mock_store_cache, org_client
 ):
-    # Cache hit — return a pre-built RAGResponse dict
     mock_get_cached.return_value = {
         "question": "What are the payment deadlines?",
         "answer": "cached answer",
@@ -245,10 +234,6 @@ def test_org_chat_cache_miss_calls_llm_and_stores(
     mock_store_cache.assert_called_once()
 
 
-# ===========================================================================
-# Demo route tests — cache hit does NOT consume quota
-# ===========================================================================
-
 @pytest.fixture(name="demo_client")
 def demo_client_fixture():
     engine = create_engine(
@@ -288,7 +273,6 @@ def test_demo_chat_cache_hit_does_not_consume_quota(
     client, engine = demo_client
     session_id = _create_demo_session(client)
 
-    # Simulate a cache hit
     mock_get_cached.return_value = {
         "question": "What are the payment deadlines?",
         "answer": "cached answer",
@@ -300,7 +284,7 @@ def test_demo_chat_cache_hit_does_not_consume_quota(
         "/api/demo/chat",
         json={
             "question": "What are the payment deadlines?",
-            "document_id": "e816b1c6-1b26-41da-a801-3e5894732e8e",
+            "document_id": SAMPLE_PDF_DOC_ID,
             "top_k": 5,
         },
     )
@@ -308,11 +292,11 @@ def test_demo_chat_cache_hit_does_not_consume_quota(
     assert resp.status_code == 200
     assert resp.json()["answer"] == "cached answer"
 
-    # LLM was not called, and quota was NOT decremented
     mock_answer.assert_not_called()
     mock_store_cache.assert_not_called()
 
     from app.demo.models import DemoSession
+
     with Session(engine) as s:
         row = s.get(DemoSession, session_id)
         assert row.question_count == 0
@@ -330,6 +314,7 @@ def test_demo_chat_cache_miss_calls_llm_and_consumes_quota(
 
     mock_get_cached.return_value = None
     from app.ai.rag.schemas import RAGResponse
+
     mock_answer.return_value = RAGResponse(
         question="What are the payment deadlines?",
         answer="fresh answer",
@@ -341,7 +326,7 @@ def test_demo_chat_cache_miss_calls_llm_and_consumes_quota(
         "/api/demo/chat",
         json={
             "question": "What are the payment deadlines?",
-            "document_id": "e816b1c6-1b26-41da-a801-3e5894732e8e",
+            "document_id": SAMPLE_PDF_DOC_ID,
             "top_k": 5,
         },
     )
@@ -352,15 +337,12 @@ def test_demo_chat_cache_miss_calls_llm_and_consumes_quota(
     mock_store_cache.assert_called_once()
 
     from app.demo.models import DemoSession
+
     with Session(engine) as s:
         row = s.get(DemoSession, session_id)
         assert row.question_count == 1
         assert row.tokens_consumed == 1000
 
-
-# ===========================================================================
-# Demo chat cache hit with quota already exhausted — still returns cached
-# ===========================================================================
 
 @patch("app.demo.router.store_cache")
 @patch("app.demo.router.get_cached")
@@ -371,14 +353,14 @@ def test_demo_chat_cache_hit_works_even_when_quota_exhausted(
     client, engine = demo_client
     session_id = _create_demo_session(client)
 
-    # Manually set quota as exhausted
     from app.demo.models import DemoSession
+
     with Session(engine) as s:
         row = s.get(DemoSession, session_id)
         row.question_count = 5
-        s.add(row); s.commit()
+        s.add(row)
+        s.commit()
 
-    # Cache hit
     mock_get_cached.return_value = {
         "question": "What are the payment deadlines?",
         "answer": "cached answer",
@@ -390,7 +372,7 @@ def test_demo_chat_cache_hit_works_even_when_quota_exhausted(
         "/api/demo/chat",
         json={
             "question": "What are the payment deadlines?",
-            "document_id": "e816b1c6-1b26-41da-a801-3e5894732e8e",
+            "document_id": SAMPLE_PDF_DOC_ID,
             "top_k": 5,
         },
     )

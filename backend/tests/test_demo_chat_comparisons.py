@@ -11,6 +11,10 @@ from app.demo.seed import seed_demo_documents
 from app.main import app
 
 
+SAMPLE_PDF_DOC_ID = "cfd02d0e-5b51-4463-a6bc-497fc5d534a5"
+SAMPLE_DOCX_DOC_ID = "242db63d-72ea-459d-abb5-89d628d3650d"
+
+
 @pytest.fixture(name="client_and_engine")
 def client_and_engine_fixture():
     engine = create_engine(
@@ -43,7 +47,7 @@ def _seed(engine):
         seed_demo_documents(s)
 
 
-def _chat_payload(document_id="e816b1c6-1b26-41da-a801-3e5894732e8e"):
+def _chat_payload(document_id=SAMPLE_PDF_DOC_ID):
     return {
         "question": "What are the payment terms?",
         "document_id": document_id,
@@ -54,8 +58,8 @@ def _chat_payload(document_id="e816b1c6-1b26-41da-a801-3e5894732e8e"):
 def _comparison_payload():
     return {
         "document_ids": [
-            "e816b1c6-1b26-41da-a801-3e5894732e8e",
-            "e6cd8fa2-4cf8-4806-a99a-b622e2cdf1e9",
+            SAMPLE_PDF_DOC_ID,
+            SAMPLE_DOCX_DOC_ID,
         ],
         "comparison_topics": ["payment_terms"],
     }
@@ -150,7 +154,7 @@ def test_comparison_rejects_unknown_document(mock_compare, client_and_engine):
     _create_session(client)
 
     payload = {
-        "document_ids": ["e816b1c6-1b26-41da-a801-3e5894732e8e", "not-real"],
+        "document_ids": [SAMPLE_PDF_DOC_ID, "not-real"],
         "comparison_topics": ["payment_terms"],
     }
 

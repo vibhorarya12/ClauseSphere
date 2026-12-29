@@ -5,8 +5,9 @@ from app.ai.retrieval.reranker import (
     rerank_chunks,
     filter_relevant_chunks,
 )
-
-DOCUMENT_ID = "e4617adf-aca4-4de0-87b5-1a2260ec42dc"
+import pytest
+from unittest.mock import patch, MagicMock
+DOCUMENT_ID = "cfd02d0e-5b51-4463-a6bc-497fc5d534a5"
 
 
 def test_reranker():
@@ -80,3 +81,20 @@ def test_filter_returns_empty_when_all_irrelevant():
 
 def test_filter_handles_empty_input():
     assert filter_relevant_chunks([]) == []
+
+
+@pytest.fixture
+def mock_jina_rerank():
+    def _fake_post(url, **kwargs):
+        docs = kwargs["json"]["documents"]
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "results": [
+                {"index": i, "relevance_score": 0.9 - i * 0.1}
+                for i in range(len(docs))
+            ]
+        }
+        return mock_resp
+    with patch("httpx.post", side_effect=_fake_post):
+        yield

@@ -1,49 +1,80 @@
-from functools import lru_cache
-from FlagEmbedding import FlagReranker
+import logging
+
+import httpx
+
+from app.core.config import settings
 
 
-MODEL_NAME = "BAAI/bge-reranker-v2-m3"
+logger = logging.getLogger(__name__)
 
-
-@lru_cache(maxsize=1)
-def get_reranker():
-    return FlagReranker(
-        MODEL_NAME,
-        use_fp16=False,
-    )
+JINA_RERANK_URL = "https://api.jina.ai/v1/rerank"
+JINA_RERANK_MODEL = "jina-reranker-v2-base-multilingual"
 
 
 def rerank_chunks(
     query: str,
     chunks: list[dict],
 ) -> list[dict]:
+    """
+    Rerank chunks against a query via the Jina rerank API.
+
+    Adds a `rerank_score` (0–1 relevance) to each chunk and
+    returns the list sorted by that score descending.
+    """
     if not query or not query.strip():
         raise ValueError("Query cannot be empty")
 
     if not chunks:
         return []
 
-    reranker = get_reranker()
+    api_key = settings.jina_api_key
 
-    pairs = [
-        [query, chunk["text"]]
-        for chunk in chunks
-    ]
+    if not api_key:
+        raise RuntimeError("JINA_API_KEY is not configured.")
 
-    scores = reranker.compute_score(
-        pairs,
-        batch_size=8,
-        normalize=True,          # ← normalized sigmoid scores in (0, 1)
+    documents = [chunk["text"] for chunk in chunks]
+
+    response = httpx.post(
+        JINA_RERANK_URL,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": JINA_RERANK_MODEL,
+            "query": query,
+            "documents": documents,
+        },
+        timeout=60,
     )
 
-    if isinstance(scores, (int, float)):
-        scores = [scores]
+    if response.status_code != 200:
+        logger.error(
+            "Jina rerank API error: %s %s",
+            response.status_code,
+            response.text,
+        )
+        raise RuntimeError(
+            f"Jina rerank API error: {response.status_code}"
+        )
+
+    data = response.json()
+
+    # Jina returns `results` as a ranked list: each item has
+    # `index` (into the documents list) and `relevance_score`.
+    results = data.get("results", [])
+
+    # Build the score map: index → relevance_score
+    score_by_index = {
+        r["index"]: float(r.get("relevance_score", 0.0))
+        for r in results
+    }
 
     reranked_chunks = []
 
-    for chunk, score in zip(chunks, scores):
+    for idx, chunk in enumerate(chunks):
         updated_chunk = chunk.copy()
-        updated_chunk["rerank_score"] = float(score)
+        updated_chunk["rerank_score"] = score_by_index.get(idx, 0.0)
         reranked_chunks.append(updated_chunk)
 
     return sorted(
@@ -55,8 +86,16 @@ def rerank_chunks(
 
 def filter_relevant_chunks(
     chunks: list[dict],
-    threshold: float = 0.01,      # ← normalized threshold, not 0.0
+    threshold: float = 0.01,
 ) -> list[dict]:
+    """
+    Keep chunks whose rerank_score is at or above the threshold.
+
+    The threshold default (0.01) was tuned for the previous
+    normalized FlagReranker scores. Jina's relevance_score is
+    also in 0–1 — verify against a few sample queries and
+    adjust if needed.
+    """
     return [
         chunk
         for chunk in chunks

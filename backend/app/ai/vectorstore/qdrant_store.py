@@ -1,21 +1,16 @@
 from functools import lru_cache
 from uuid import uuid4
-
+from app.ai.ingestion.embedder import generate_embedding
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
     VectorParams,
-    SparseVectorParams,
-    SparseIndexParams,
     PointStruct,
-    SparseVector,
     Filter,
     FieldCondition,
     MatchValue,
     MatchAny,
-    Prefetch,
-    Fusion,
-    FusionQuery,
+    PayloadSchemaType,
 )
 
 from app.ai.ingestion.embedder import generate_hybrid_embeddings
@@ -30,50 +25,39 @@ DISTANCE_METRIC = Distance.COSINE
 
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
-    """
-    Create and cache the Qdrant client.
-
-    Uses settings.qdrant_url and settings.qdrant_api_key — these
-    default to the local Qdrant (http://localhost:6333, no key) and
-    can be overridden via .env for Qdrant Cloud.
-    """
     client_kwargs: dict = {"url": settings.qdrant_url}
-
     if settings.qdrant_api_key:
         client_kwargs["api_key"] = settings.qdrant_api_key
-
     return QdrantClient(**client_kwargs)
 
 
 def create_collection() -> None:
-    """Create the hybrid collection if it does not exist."""
-
+    """
+    Create the dense-only collection if it does not exist,
+    and ensure the payload index on metadata.document_id.
+    """
     client = get_qdrant_client()
 
     if not client.collection_exists(COLLECTION_NAME):
         client.create_collection(
             collection_name=COLLECTION_NAME,
-
             vectors_config={
                 "dense": VectorParams(
                     size=VECTOR_SIZE,
                     distance=DISTANCE_METRIC,
                 )
             },
-
-            sparse_vectors_config={
-                "sparse": SparseVectorParams(
-                    index=SparseIndexParams(
-                        on_disk=False,
-                    )
-                )
-            },
         )
+
+    client.create_payload_index(
+        collection_name=COLLECTION_NAME,
+        field_name="metadata.document_id",
+        field_schema=PayloadSchemaType.KEYWORD,
+    )
 
 
 def upsert_chunks(chunks: list[dict]) -> None:
-    """Store dense and sparse embeddings in Qdrant."""
-
+    """Store dense embeddings in Qdrant (dense-only)."""
     if not chunks:
         return
 
@@ -82,20 +66,13 @@ def upsert_chunks(chunks: list[dict]) -> None:
     points = []
 
     for chunk in chunks:
-
         dense_embedding = chunk["dense_embedding"]
-        sparse_embedding = chunk["sparse_embedding"]
 
         if len(dense_embedding) != VECTOR_SIZE:
             raise ValueError(
                 f"Expected {VECTOR_SIZE} dense dimensions, "
                 f"got {len(dense_embedding)}"
             )
-
-        sparse_vector = SparseVector(
-            indices=sparse_embedding["indices"],
-            values=sparse_embedding["values"],
-        )
 
         payload = {
             "text": chunk["text"],
@@ -106,12 +83,7 @@ def upsert_chunks(chunks: list[dict]) -> None:
         points.append(
             PointStruct(
                 id=str(uuid4()),
-
-                vector={
-                    "dense": dense_embedding,
-                    "sparse": sparse_vector,
-                },
-
+                vector={"dense": dense_embedding},
                 payload=payload,
             )
         )
@@ -129,8 +101,7 @@ def search_chunks(
     document_ids: list[str] | None = None,
     limit: int = 5,
 ) -> list[dict]:
-    """Perform hybrid dense and sparse retrieval using RRF."""
-
+    """Dense-only retrieval."""
     if not query or not query.strip():
         raise ValueError("Query cannot be empty")
 
@@ -145,25 +116,14 @@ def search_chunks(
     if document_ids is not None:
         if not document_ids:
             raise ValueError("document_ids cannot be empty")
-
         if any(not doc_id.strip() for doc_id in document_ids):
             raise ValueError("Document IDs cannot be empty")
-
         if len(document_ids) != len(set(document_ids)):
             raise ValueError("Duplicate document IDs are not allowed")
 
     client = get_qdrant_client()
 
-    query_embeddings = generate_hybrid_embeddings([query])[0]
-
-    dense_vector = query_embeddings["dense"]
-
-    sparse_data = query_embeddings["sparse"]
-
-    sparse_vector = SparseVector(
-        indices=sparse_data["indices"],
-        values=sparse_data["values"],
-    )
+    dense_vector = generate_embedding(query)
 
     query_filter = None
 
@@ -176,7 +136,6 @@ def search_chunks(
                 )
             ]
         )
-
     elif document_ids is not None:
         query_filter = Filter(
             must=[
@@ -189,28 +148,10 @@ def search_chunks(
 
     results = client.query_points(
         collection_name=COLLECTION_NAME,
-
-        prefetch=[
-            Prefetch(
-                query=dense_vector,
-                using="dense",
-                limit=limit * 2,
-                filter=query_filter,
-            ),
-            Prefetch(
-                query=sparse_vector,
-                using="sparse",
-                limit=limit * 2,
-                filter=query_filter,
-            ),
-        ],
-
-        query=FusionQuery(
-            fusion=Fusion.RRF,
-        ),
-
-        limit=limit,
+        query=dense_vector,
+        using="dense",
         query_filter=query_filter,
+        limit=limit,
         with_payload=True,
     )
 

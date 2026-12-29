@@ -1,10 +1,9 @@
-
 from functools import lru_cache
 
-from transformers import AutoTokenizer
+import tiktoken
 
 
-MODEL_NAME = "BAAI/bge-m3"
+ENCODING_NAME = "cl100k_base"
 
 DEFAULT_CHUNK_SIZE = 500
 DEFAULT_CHUNK_OVERLAP = 100
@@ -13,9 +12,12 @@ DEFAULT_CHUNK_OVERLAP = 100
 @lru_cache(maxsize=1)
 def get_tokenizer():
     """
-    Load and cache the BGE-M3 tokenizer.
+    Load and cache the tiktoken encoder (cl100k_base).
+
+    Replaces the local BGE-M3 AutoTokenizer — no torch /
+    transformers dependency.
     """
-    return AutoTokenizer.from_pretrained(MODEL_NAME)
+    return tiktoken.get_encoding(ENCODING_NAME)
 
 
 def chunk_text(
@@ -43,7 +45,7 @@ def chunk_text(
     # Convert text into token IDs
     tokens = tokenizer.encode(
         text,
-        add_special_tokens=False,
+        disallowed_special=(),
     )
 
     chunks = []
@@ -57,11 +59,7 @@ def chunk_text(
 
         chunk_tokens = tokens[start:end]
 
-        chunk_content = tokenizer.decode(
-            chunk_tokens,
-            skip_special_tokens=True,
-            clean_up_tokenization_spaces=False,
-        )
+        chunk_content = tokenizer.decode(chunk_tokens)
 
         chunks.append({
             "chunk_index": len(chunks),
@@ -76,7 +74,6 @@ def chunk_text(
             break
 
     return chunks
-
 
 
 def chunk_document_units(
@@ -106,4 +103,3 @@ def chunk_document_units(
             })
 
     return final_chunks
-

@@ -23,13 +23,14 @@ def validate_pipeline_result(result, expected_filename):
         assert len(chunk["dense_embedding"]) == 1024
 
         # Sparse embedding
-        sparse_embedding = chunk["sparse_embedding"]
 
-        assert len(sparse_embedding["indices"]) > 0
-        assert len(sparse_embedding["values"]) > 0
-        assert len(sparse_embedding["indices"]) == len(
-            sparse_embedding["values"]
-        )
+        # Dense embedding
+        assert len(chunk["dense_embedding"]) == 1024
+
+        # Sparse embedding — Jina embedder is dense-only
+        assert chunk["sparse_embedding"] is None
+
+
 
         assert chunk["metadata"]["filename"] == expected_filename
 

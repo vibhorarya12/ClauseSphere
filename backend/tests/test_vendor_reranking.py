@@ -2,7 +2,7 @@
 from app.ai.retrieval.retriever import retrieve_chunks
 from app.ai.retrieval.reranker import rerank_chunks
 
-DOCUMENT_ID = "696aa33d-8734-41a6-add8-596b9a4f11a6"
+DOCUMENT_ID = "cfd02d0e-5b51-4463-a6bc-497fc5d534a5"
 
 def test_vendor_reranking():
 

@@ -6,7 +6,7 @@ from app.ai.rag.schemas import RAGResponse
 def test_rag_pipeline():
     result = answer_question(
         question="What information does this document contain?",
-        document_id="e4617adf-aca4-4de0-87b5-1a2260ec42dc",
+        document_id="cfd02d0e-5b51-4463-a6bc-497fc5d534a5",
         top_k=5,
     )
 
@@ -33,7 +33,7 @@ from app.ai.rag.rag_chain import answer_question
 from app.ai.rag.schemas import RAGResponse
 
 
-DOCUMENT_ID = "e4617adf-aca4-4de0-87b5-1a2260ec42dc"
+DOCUMENT_ID = "cfd02d0e-5b51-4463-a6bc-497fc5d534a5"
 
 
 # --------------------------------------------------

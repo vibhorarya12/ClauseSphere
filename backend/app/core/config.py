@@ -47,4 +47,9 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: str | None = None
 
+    # --- Embeddings (Jina) ---
+    jina_api_key: str | None = None
+    jina_embedding_model: str = "jina-embeddings-v3"
+    jina_embedding_dimensions: int = 1024
+
 settings = Settings()

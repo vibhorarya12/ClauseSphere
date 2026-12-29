@@ -9,7 +9,8 @@ from app.db.session import get_db
 from app.demo.models import DemoDocument, DemoSession
 from app.demo.seed import seed_demo_documents
 from app.main import app
-
+from app.demo.seed import DEMO_SAMPLE_DOCUMENTS
+SAMPLE_PDF_DOC_ID = DEMO_SAMPLE_DOCUMENTS[0]["document_id"]
 
 @pytest.fixture(name="client_and_engine")
 def client_and_engine_fixture():
@@ -58,7 +59,7 @@ def test_analysis_requires_demo_session(mock_graph, client_and_engine):
 
     resp = client.post(
         "/api/demo/analysis",
-        json=_payload(["e816b1c6-1b26-41da-a801-3e5894732e8e"]),
+        json=_payload(["cfd02d0e-5b51-4463-a6bc-497fc5d534a5"]),
     )
     assert resp.status_code == 401
     mock_graph.invoke.assert_not_called()
@@ -77,7 +78,7 @@ def test_analysis_succeeds_and_decrements_quota(mock_graph, client_and_engine):
 
     resp = client.post(
         "/api/demo/analysis",
-        json=_payload(["e816b1c6-1b26-41da-a801-3e5894732e8e"]),
+        json=_payload(["cfd02d0e-5b51-4463-a6bc-497fc5d534a5"]),
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -121,14 +122,14 @@ def test_analysis_rejects_when_analysis_quota_exhausted(mock_graph, client_and_e
     for _ in range(2):
         r = client.post(
             "/api/demo/analysis",
-            json=_payload(["e816b1c6-1b26-41da-a801-3e5894732e8e"]),
+            json=_payload(["cfd02d0e-5b51-4463-a6bc-497fc5d534a5"]),
         )
         assert r.status_code == 200
 
     # Third should be rejected
     resp = client.post(
         "/api/demo/analysis",
-        json=_payload(["e816b1c6-1b26-41da-a801-3e5894732e8e"]),
+        json=_payload(["cfd02d0e-5b51-4463-a6bc-497fc5d534a5"]),
     )
     assert resp.status_code == 403
     assert "limit" in resp.json()["detail"].lower()
@@ -145,7 +146,7 @@ def test_analysis_failure_does_not_consume_quota(mock_graph, client_and_engine):
 
     resp = client.post(
         "/api/demo/analysis",
-        json=_payload(["e816b1c6-1b26-41da-a801-3e5894732e8e"]),
+        json=_payload(["cfd02d0e-5b51-4463-a6bc-497fc5d534a5"]),
     )
     assert resp.status_code == 500
 

@@ -5,7 +5,7 @@ from app.ai.retrieval.retriever import retrieve_chunks
 def test_retrieve_chunks():
     results = retrieve_chunks(
         query="demo DOCX file",
-        document_id="e4617adf-aca4-4de0-87b5-1a2260ec42dc",
+        document_id="cfd02d0e-5b51-4463-a6bc-497fc5d534a5",
         top_k=5,
     )
 
