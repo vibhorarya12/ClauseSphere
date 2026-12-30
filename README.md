@@ -1,4 +1,8 @@
-# ClauseSphere
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/clausesphere-logo-horizontal-transparent-light.png">
+  <img src="assets/logo/clausesphere-logo-horizontal-transparent.png" width="420" alt="ClauseSphere">
+</picture>
 
 ### Intelligent Contract Analysis & Decision Support Platform
 
@@ -6,7 +10,7 @@
 
 By combining Retrieval-Augmented Generation (RAG), hybrid information retrieval, specialized AI agents, and controlled output validation, ClauseSphere transforms unstructured legal documents into structured, traceable, and actionable information.
 
-<p align="center"> | <a href="[LIVE_APPLICATION_URL]">Live Application</a> · | <a href="#features">Features | </a> ·   <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> |</p>
+<p align="center"> | <a href="https://clause-sphere.vercel.app">Live Application</a> · | <a href="#features">Features </a> · | <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> |</p>
 
 ---
 
@@ -676,12 +680,9 @@ ClauseSphere does not provide legal advice and does not replace qualified legal 
 
 ---
 
-\<p align="center">
-
 **ClauseSphere**
 
 *Making contractual intelligence more accessible, structured, and evidence-driven.*
 
 Built with a focus on AI engineering, system design, and responsible document intelligence.
 
-\</p>
