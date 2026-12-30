@@ -48,7 +48,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ClauseSphere – AI contract intelligence",
+  title: "ClauseSphere",
   description:
     "ClauseSphere turns complex agreements into structured, evidence-backed intelligence. Analyze payment terms, liability provisions and risks across multiple contracts with a supervised multi-agent system.",
 };
