@@ -12,6 +12,8 @@ import type { DemoErrorInfo } from "./demoTypes";
  * NEXT_PUBLIC_API_BASE_URL to the origin (for example http://localhost:8000).
  */
 export function getApiBaseUrl(): string {
+  // Same-origin mode: requests go through the Next.js rewrite in next.config.ts.
+  if (process.env.NEXT_PUBLIC_DEMO_SAME_ORIGIN === "true") return "/demo-api";
   return `${getApiOrigin()}/api`;
 }
 
