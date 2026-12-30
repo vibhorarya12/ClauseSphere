@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { StreamedAnswer } from "@/components/dashboard/StreamedAnswer";
 import { SectionLabel } from "@/components/section-label";
 import { useDemoAnalysis } from "@/hooks/demo/useDemoAnalysis";
 import {
@@ -2347,6 +2348,9 @@ function SourceCard({ source, open }: { source: ChatSource; open: boolean }) {
   );
 }
 
+/** Answers that already finished their typing animation (so revisiting the tab doesn't replay it). */
+const REVEALED_ANSWERS = new WeakSet<object>();
+
 function ChatEntry({
   message,
   onRetry,
@@ -2354,6 +2358,7 @@ function ChatEntry({
   message: ChatMessage;
   onRetry: (id: string) => void;
 }) {
+  const [revealed, setRevealed] = useState(() => REVEALED_ANSWERS.has(message));
   if (message.role === "user") {
     return (
       <div>
@@ -2383,17 +2388,28 @@ function ChatEntry({
         <Chip>{message.documentName}</Chip>
       </header>
       <div className="space-y-6 p-4 sm:p-5">
-        <Markdown text={response.answer} />
-        {response.sources.length > 0 ? (
+        {revealed ? (
+          <Markdown text={response.answer} />
+        ) : (
+          <StreamedAnswer
+            text={response.answer}
+            render={(visible) => <Markdown text={visible} />}
+            onDone={() => {
+              REVEALED_ANSWERS.add(message);
+              setRevealed(true);
+            }}
+          />
+        )}
+        {!revealed ? null : response.sources.length > 0 ? (
           <div>
             <p className="text-[0.76rem] font-semibold text-quiet">Supporting evidence</p>
-            {/* <ul className="mt-3 space-y-2">
+            <ul className="mt-3 space-y-2">
               {response.sources.map((source, index) => (
                 <li key={`${source.source_id}-${source.chunk_index}`}>
                   <SourceCard source={source} open={index === 0} />
                 </li>
               ))}
-            </ul> */}
+            </ul>
           </div>
         ) : (
           <p className="text-[0.84rem] text-quiet">No supporting passages were returned.</p>

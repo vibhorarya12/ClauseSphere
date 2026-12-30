@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "@/components/workspace-ui";
 
 const TICK_MS = 28;
@@ -12,10 +12,13 @@ const TICK_MS = 28;
  */
 export function StreamedAnswer({
   text,
+  render,
   onProgress,
   onDone,
 }: {
   text: string;
+  /** Renders the visible part of the text. Defaults to the shared Markdown renderer. */
+  render?: (visible: string) => ReactNode;
   onProgress?: () => void;
   onDone: () => void;
 }) {
@@ -62,7 +65,7 @@ export function StreamedAnswer({
         <span aria-hidden className="inline-block h-4 w-2 animate-pulse bg-ink/70" />
       ) : (
         <div className={finished ? "" : "streaming-caret"}>
-          <Markdown text={visible} />
+          {render ? render(visible) : <Markdown text={visible} />}
         </div>
       )}
       {!finished && (
