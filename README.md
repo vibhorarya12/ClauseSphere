@@ -132,8 +132,8 @@ ClauseSphere also provides a dedicated demo experience to explore selected platf
     <td align="center"><strong>Organization Dashboard</strong></td>
   </tr>
   <tr>
-    <td><img src="screenshots/landing-page.png" alt="Landing Page" width="100%"></td>
-    <td><img src="screenshots/organization-dashboard.png" alt="Organization Dashboard" width="100%"></td>
+    <td><img src="assets/screenshots/landing-page.png" alt="Landing Page" width="100%"></td>
+    <td><img src="assets/screenshots/organization-dashboard.png" alt="Organization Dashboard" width="100%"></td>
   </tr>
   
 </table>
