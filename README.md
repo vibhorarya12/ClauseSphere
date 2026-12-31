@@ -124,7 +124,6 @@ ClauseSphere also provides a dedicated demo experience to explore selected platf
 ---
 
 ## Application Preview
-## Application Preview
 
 <table>
   <tr>
