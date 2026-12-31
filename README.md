@@ -135,14 +135,7 @@ ClauseSphere also provides a dedicated demo experience to explore selected platf
     <td><img src="screenshots/landing-page.png" alt="Landing Page" width="100%"></td>
     <td><img src="screenshots/organization-dashboard.png" alt="Organization Dashboard" width="100%"></td>
   </tr>
-  <tr>
-    <td align="center"><strong>Contract Analysis</strong></td>
-    <td align="center"><strong>Document Comparison</strong></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/contract-analysis.png" alt="Contract Analysis" width="100%"></td>
-    <td><img src="screenshots/document-comparison.png" alt="Document Comparison" width="100%"></td>
-  </tr>
+  
 </table>
 
 ---
