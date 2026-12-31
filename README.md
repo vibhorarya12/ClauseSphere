@@ -19,7 +19,7 @@
 
 By combining Retrieval-Augmented Generation (RAG), hybrid information retrieval, specialized AI agents, and controlled output validation, ClauseSphere transforms unstructured legal documents into structured, traceable, and actionable information.
 
-<p align="center"> | <a href="https://clause-sphere.vercel.app">Live Application</a> · | <a href="#features">Features </a> · | <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> |</p>
+<p align="center">  <a href="https://clause-sphere.vercel.app">Live Application</a> · | <a href="#features">Features </a> · | <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> </p>
 
 ---
 
@@ -124,16 +124,26 @@ ClauseSphere also provides a dedicated demo experience to explore selected platf
 ---
 
 ## Application Preview
+## Application Preview
 
-
-
-| Landing Page | Organization Dashboard |
-| ------------ | ---------------------- |
-|              |                        |
-
-| Contract Analysis | Document Comparison |
-| ----------------- | ------------------- |
-|                   |                     |
+<table>
+  <tr>
+    <td align="center"><strong>Landing Page</strong></td>
+    <td align="center"><strong>Organization Dashboard</strong></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/landing-page.png" alt="Landing Page" width="100%"></td>
+    <td><img src="screenshots/organization-dashboard.png" alt="Organization Dashboard" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Contract Analysis</strong></td>
+    <td align="center"><strong>Document Comparison</strong></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/contract-analysis.png" alt="Contract Analysis" width="100%"></td>
+    <td><img src="screenshots/document-comparison.png" alt="Document Comparison" width="100%"></td>
+  </tr>
+</table>
 
 ---
 
