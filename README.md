@@ -1,4 +1,4 @@
-
+<div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logo/clausesphere-logo-horizontal-transparent-light.png">
   <img src="assets/logo/clausesphere-logo-horizontal-transparent.png" width="420" alt="ClauseSphere">
@@ -6,11 +6,20 @@
 
 ### Intelligent Contract Analysis & Decision Support Platform
 
+![DeepSeek](https://img.shields.io/badge/LLM-DeepSeek-4D6BFE?style=flat-square)
+![RAG](https://img.shields.io/badge/Architecture-RAG-blueviolet?style=flat-square)
+![Multi Agent](https://img.shields.io/badge/Architecture-Multi--Agent-orange?style=flat-square)
+![LangSmith](https://img.shields.io/badge/Observability-LangSmith-1C3C3C?style=flat-square)
+![RBAC](https://img.shields.io/badge/Security-RBAC-red?style=flat-square)
+![OAuth](https://img.shields.io/badge/Authentication-OAuth2-blue?style=flat-square)
+
+</div>
+
 **ClauseSphere** is an AI-powered contract intelligence platform designed to help organizations understand, analyze, compare, and evaluate complex contractual documents through evidence-backed insights and multi-agent AI workflows.
 
 By combining Retrieval-Augmented Generation (RAG), hybrid information retrieval, specialized AI agents, and controlled output validation, ClauseSphere transforms unstructured legal documents into structured, traceable, and actionable information.
 
-<p align="center"> | <a href="https://clause-sphere.vercel.app">Live Application</a> · | <a href="#features">Features </a> · | <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> |</p>
+<p align="center">  <a href="https://clause-sphere.vercel.app">Live Application</a> · | <a href="#features">Features </a> · | <a href="#architecture">Architecture</a> | <a href="#getting-started">Getting Started | </a> · <a href="docs/ARCHITECTURE.md">Documentation</a> </p>
 
 ---
 
@@ -115,16 +124,19 @@ ClauseSphere also provides a dedicated demo experience to explore selected platf
 ---
 
 ## Application Preview
+## Application Preview
 
-
-
-| Landing Page | Organization Dashboard |
-| ------------ | ---------------------- |
-|              |                        |
-
-| Contract Analysis | Document Comparison |
-| ----------------- | ------------------- |
-|                   |                     |
+<table>
+  <tr>
+    <td align="center"><strong>Landing Page</strong></td>
+    <td align="center"><strong>Organization Dashboard</strong></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/landing-page.png" alt="Landing Page" width="100%"></td>
+    <td><img src="screenshots/organization-dashboard.png" alt="Organization Dashboard" width="100%"></td>
+  </tr>
+  
+</table>
 
 ---
 
