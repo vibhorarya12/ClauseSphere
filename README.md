@@ -1,10 +1,19 @@
-
+<div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/logo/clausesphere-logo-horizontal-transparent-light.png">
   <img src="assets/logo/clausesphere-logo-horizontal-transparent.png" width="420" alt="ClauseSphere">
 </picture>
 
 ### Intelligent Contract Analysis & Decision Support Platform
+
+![DeepSeek](https://img.shields.io/badge/LLM-DeepSeek-4D6BFE?style=flat-square)
+![RAG](https://img.shields.io/badge/Architecture-RAG-blueviolet?style=flat-square)
+![Multi Agent](https://img.shields.io/badge/Architecture-Multi--Agent-orange?style=flat-square)
+![LangSmith](https://img.shields.io/badge/Observability-LangSmith-1C3C3C?style=flat-square)
+![RBAC](https://img.shields.io/badge/Security-RBAC-red?style=flat-square)
+![OAuth](https://img.shields.io/badge/Authentication-OAuth2-blue?style=flat-square)
+
+</div>
 
 **ClauseSphere** is an AI-powered contract intelligence platform designed to help organizations understand, analyze, compare, and evaluate complex contractual documents through evidence-backed insights and multi-agent AI workflows.
 
